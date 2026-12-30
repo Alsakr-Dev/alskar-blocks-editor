@@ -1,4 +1,4 @@
-import type { ComponentConfig } from '@measured/puck'
+import { FieldTab, type ComponentConfig } from '@puckeditor/core'
 import { MapPin } from 'lucide-react'
 import type { GoogleMapsProps } from '../types'
 import { cn } from '../utils'
@@ -157,6 +157,22 @@ export const GoogleMaps: ComponentConfig<GoogleMapsProps> = {
       ],
     },
   },
+  renderFields: ({ fields }) => (
+    <>
+      <FieldTab label="Content">
+        {fields.address}
+        {fields.zoom}
+      </FieldTab>
+      <FieldTab label="Style">
+        {fields.height}
+        {fields.rounded}
+      </FieldTab>
+      <FieldTab label="Advanced">
+        {fields.maxWidth}
+        {fields.paddingY}
+      </FieldTab>
+    </>
+  ),
   defaultProps: {
     address: 'Monas, Jakarta, Indonesia',
     zoom: '15',

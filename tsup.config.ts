@@ -7,5 +7,5 @@ export default defineConfig({
     sourcemap: true,
     clean: false,
     noExternal: ['embla-carousel-react', 'lucide-react', 'radix-ui'],
-    external: ['react', 'react-dom', '@measured/puck'],
+    external: ['react', 'react-dom', '@puckeditor/core'],
 })

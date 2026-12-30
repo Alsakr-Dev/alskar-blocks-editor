@@ -1,22 +1,26 @@
-import type { ComponentConfig } from '@measured/puck'
+import { FieldTab, type ComponentConfig } from '@puckeditor/core'
 import type { SpacerProps } from '../types'
+import { createResponsiveSliderField } from '../fields/responsive-slider-field'
+import {
+  buildResponsivePropertyCss,
+  clampCssNumber,
+  isResponsiveObject,
+  readResponsiveNumber,
+  toInstanceClass,
+} from '../responsive'
 
 export const Spacer: ComponentConfig<SpacerProps> = {
   label: 'Spacer',
   fields: {
-    size: {
-      type: 'select',
+    heightPx: createResponsiveSliderField({
       label: 'Height',
-      options: [
-        { label: 'Extra Small', value: 'xs' },
-        { label: 'Small', value: 'sm' },
-        { label: 'Medium', value: 'md' },
-        { label: 'Large', value: 'lg' },
-        { label: 'Extra Large', value: 'xl' },
-        { label: 'Huge', value: '2xl' },
-        { label: 'Section Break', value: '3xl' },
-      ],
-    },
+      min: 8,
+      max: 512,
+      step: 2,
+      unit: 'px',
+      fallback: 32,
+      description: 'Per-device height. Devices without a value inherit the Desktop value.',
+    }),
     divider: {
       type: 'select',
       label: 'Divider Line',
@@ -37,58 +41,66 @@ export const Spacer: ComponentConfig<SpacerProps> = {
       ],
     },
   },
+  renderFields: ({ fields }) => (
+    <>
+      <FieldTab label="Content">{fields.heightPx}</FieldTab>
+      <FieldTab label="Style">{fields.divider}</FieldTab>
+      <FieldTab label="Advanced">{fields.dividerWidth}</FieldTab>
+    </>
+  ),
   defaultProps: {
-    size: 'md',
+    heightPx: 32,
     divider: 'none',
     dividerWidth: 'content',
   },
-  render: ({ size = 'md', divider = 'none', dividerWidth = 'content' }) => {
-    const heightMap: Record<string, string> = {
-      'xs': 'min-h-[8px] py-1',
-      'sm': 'min-h-[16px] py-2',
-      'md': 'min-h-[32px] py-4',
-      'lg': 'min-h-[48px] py-6',
-      'xl': 'min-h-[64px] py-8',
-      '2xl': 'min-h-[96px] py-12',
-      '3xl': 'min-h-[128px] py-16',
-    }
-
+  render: ({ heightPx = 32, divider = 'none', dividerWidth = 'content', id }) => {
     const widthMap: Record<string, string> = {
       content: 'max-w-7xl mx-auto px-6',
       full: 'w-full px-0',
       compact: 'max-w-xs mx-auto px-4',
     }
 
-    const currentHeight = heightMap[size] || heightMap.md
-    const currentWidth = widthMap[dividerWidth] || widthMap.content
+    const resolved = readResponsiveNumber(heightPx, 32)
+    const isResponsive = isResponsiveObject(heightPx)
+    const widthClass = widthMap[dividerWidth] || widthMap.content
+
+    // Per-device heights only: scoped media-query CSS (values are clamped numbers)
+    const instanceClass = toInstanceClass('alskar-spacer', id, `h${JSON.stringify(resolved)}`)
+    const responsiveCss = isResponsive
+      ? buildResponsivePropertyCss(instanceClass, 'min-height', resolved, { min: 0, max: 512 })
+      : ''
 
     return (
-      <div
-        className={`w-full flex items-center justify-center transition-all ${currentHeight}`}
-        aria-hidden="true"
-      >
-        {divider === 'none' && (
-          <div className="w-full h-full pointer-events-none" />
-        )}
+      <>
+        {responsiveCss && <style>{responsiveCss}</style>}
+        <div
+          className={`w-full flex items-center justify-center transition-all ${responsiveCss ? instanceClass : ''}`}
+          style={responsiveCss ? undefined : { minHeight: `${clampCssNumber(resolved.desktop, 0, 512)}px` }}
+          aria-hidden="true"
+        >
+          {divider === 'none' && (
+            <div className="w-full h-full pointer-events-none" />
+          )}
 
-        {divider === 'solid' && (
-          <div className={`w-full ${currentWidth}`}>
-            <div className="w-full border-t border-border/60" />
-          </div>
-        )}
+          {divider === 'solid' && (
+            <div className={`w-full ${widthClass}`}>
+              <div className="w-full border-t border-border/60" />
+            </div>
+          )}
 
-        {divider === 'dashed' && (
-          <div className={`w-full ${currentWidth}`}>
-            <div className="w-full border-t border-dashed border-border/80" />
-          </div>
-        )}
+          {divider === 'dashed' && (
+            <div className={`w-full ${widthClass}`}>
+              <div className="w-full border-t border-dashed border-border/80" />
+            </div>
+          )}
 
-        {divider === 'gradient' && (
-          <div className={`w-full ${currentWidth}`}>
-            <div className="w-full h-px bg-gradient-to-r from-transparent via-lime-500/50 to-transparent" />
-          </div>
-        )}
-      </div>
+          {divider === 'gradient' && (
+            <div className={`w-full ${widthClass}`}>
+              <div className="w-full h-px bg-gradient-to-r from-transparent via-lime-500/50 to-transparent" />
+            </div>
+          )}
+        </div>
+      </>
     )
   },
 }

@@ -1,10 +1,57 @@
-import type { ComponentConfig } from '@measured/puck'
+import { FieldTab, FieldGroup, type ComponentConfig } from '@puckeditor/core'
 import type { HeadingProps } from '../types'
+import {
+  type FontSizeValue,
+  type TypographyStyle,
+  typographyClassNames,
+  typographyFontSizeClass,
+} from '../typography'
 import { createColorPickerField, TEXT_COLOR_PRESETS } from '../fields/color-picker-field'
+import { createTypographyField } from '../fields/typography-field'
+import { cn, safeColorOr } from '../utils'
 
 export interface ExtendedHeadingProps extends HeadingProps {
   title?: string
   size?: string
+}
+
+// Tailwind scale -> px, for computing the fluid clamp() value
+const TEXT_SIZE_PX: Record<string, number> = {
+  sm: 14,
+  base: 16,
+  lg: 18,
+  xl: 20,
+  '2xl': 24,
+  '3xl': 30,
+  '4xl': 36,
+  '5xl': 48,
+  '6xl': 60,
+  '7xl': 72,
+  '8xl': 96,
+  '9xl': 128,
+}
+
+/** Map legacy prop values (old one-prop-per-setting scheme) into TypographyStyle. */
+function legacyTypography(props: ExtendedHeadingProps): TypographyStyle {
+  const typo: TypographyStyle = {}
+  const legacySize = (value?: string): FontSizeValue | undefined => {
+    const preset = value && value !== 'default' ? value.replace(/^text-/, '') : undefined
+    return (preset && preset in TEXT_SIZE_PX ? preset : undefined) as FontSizeValue | undefined
+  }
+  const fontSize = legacySize(props.textSize)
+  const fontSizeDesktop = legacySize(props.textSizeDesktop)
+  const fontSizeTablet = legacySize(props.textSizeTablet)
+  const fontSizeMobile = legacySize(props.textSizeMobile)
+  if (fontSize) typo.fontSize = fontSize
+  if (fontSizeDesktop) typo.fontSizeDesktop = fontSizeDesktop
+  if (fontSizeTablet) typo.fontSizeTablet = fontSizeTablet
+  if (fontSizeMobile) typo.fontSizeMobile = fontSizeMobile
+  if (props.fontWeight) typo.fontWeight = props.fontWeight.replace(/^font-/, '') as TypographyStyle['fontWeight']
+  if (props.textTransform && props.textTransform !== 'none') typo.textTransform = props.textTransform
+  if (props.fontStyle === 'italic') typo.fontStyle = 'italic'
+  if (props.textDecoration && props.textDecoration !== 'none') typo.textDecoration = props.textDecoration
+  if (props.letterSpacing) typo.letterSpacing = props.letterSpacing.replace(/^tracking-/, '') as TypographyStyle['letterSpacing']
+  return typo
 }
 
 export const Heading: ComponentConfig<HeadingProps> = {
@@ -13,6 +60,9 @@ export const Heading: ComponentConfig<HeadingProps> = {
     text: {
       type: 'textarea',
       label: 'Heading Text',
+      // Inline editing: klik teks langsung di canvas (Puck InlineTextField)
+      contentEditable: true,
+      placeholder: 'A Stunning Heading',
     },
     level: {
       type: 'select',
@@ -59,6 +109,37 @@ export const Heading: ComponentConfig<HeadingProps> = {
         { label: 'Solid Accent Bar', value: 'solid' },
       ],
     },
+    typography: createTypographyField({
+      label: 'Typography',
+      responsiveSize: true,
+    }),
+    fluidSize: {
+      type: 'radio',
+      label: 'Size Behaviour',
+      options: [
+        { label: 'Fixed (per-device)', value: false },
+        { label: 'Fluid (auto-shrink)', value: true },
+      ],
+    },
+    wordSpacing: {
+      type: 'number',
+      label: 'Word Spacing (px)',
+      min: -20,
+      max: 100,
+      step: 1,
+    },
+    // Text stroke
+    textStrokeWidth: {
+      type: 'number',
+      label: 'Stroke Width (px)',
+      min: 0,
+      max: 10,
+      step: 0.5,
+    },
+    textStrokeColor: createColorPickerField({
+      label: 'Stroke Color',
+      presets: TEXT_COLOR_PRESETS,
+    }),
     maxWidth: {
       type: 'select',
       label: 'Maximum Width',
@@ -81,6 +162,31 @@ export const Heading: ComponentConfig<HeadingProps> = {
       ],
     },
   },
+  renderFields: ({ fields }) => (
+    <>
+      <FieldTab label="Content">
+        {fields.text}
+        {fields.level}
+      </FieldTab>
+      <FieldTab label="Style">
+        {fields.style}
+        {fields.color}
+        {fields.align}
+        {fields.accentBar}
+        {fields.typography}
+        {fields.fluidSize}
+        <FieldGroup label="Word Spacing & Stroke">
+          {fields.wordSpacing}
+          {fields.textStrokeWidth}
+          {fields.textStrokeColor}
+        </FieldGroup>
+      </FieldTab>
+      <FieldTab label="Advanced">
+        {fields.maxWidth}
+        {fields.paddingY}
+      </FieldTab>
+    </>
+  ),
   defaultProps: {
     text: 'A Stunning Heading',
     level: 'h2',
@@ -90,19 +196,30 @@ export const Heading: ComponentConfig<HeadingProps> = {
     accentBar: 'gradient',
     maxWidth: '4xl',
     paddingY: 'md',
+    typography: {},
+    fluidSize: false,
+    wordSpacing: 0,
+    textStrokeWidth: 0,
+    textStrokeColor: '',
   },
-  render: ({
-    text,
-    title,
-    level = 'h2',
-    size,
-    color = '',
-    align = 'center',
-    style = 'default',
-    accentBar = 'gradient',
-    maxWidth = '4xl',
-    paddingY = 'md',
-  }: ExtendedHeadingProps) => {
+  render: (props: ExtendedHeadingProps) => {
+    const {
+      text,
+      title,
+      level = 'h2',
+      size,
+      color = '',
+      align = 'center',
+      style = 'default',
+      accentBar = 'gradient',
+      maxWidth = '4xl',
+      paddingY = 'md',
+      fluidSize = false,
+      wordSpacing = 0,
+      textStrokeWidth = 0,
+      textStrokeColor = '',
+    } = props
+
     // Backward compatibility: support both 'text' and legacy 'title'
     const headingText = text || title || 'A Stunning Heading'
 
@@ -119,15 +236,6 @@ export const Heading: ComponentConfig<HeadingProps> = {
     }
     const HeadingTag = headingTagMap[currentLevel] || 'h2'
 
-    const headingSizeClass: Record<string, string> = {
-      h1: 'text-4xl sm:text-5xl md:text-6xl lg:text-7xl',
-      h2: 'text-3xl sm:text-4xl md:text-5xl',
-      h3: 'text-2xl sm:text-3xl md:text-4xl',
-      h4: 'text-xl sm:text-2xl md:text-3xl',
-      h5: 'text-lg sm:text-xl md:text-2xl',
-      h6: 'text-base sm:text-lg md:text-xl',
-    }
-
     const isCustomColor = Boolean(color && color !== 'transparent')
     const customTextStyle: React.CSSProperties = isCustomColor ? { color } : {}
 
@@ -143,6 +251,52 @@ export const Heading: ComponentConfig<HeadingProps> = {
       'muted': isCustomColor
         ? 'font-semibold tracking-tight'
         : 'text-muted-foreground font-semibold tracking-tight',
+    }
+
+    // Default size classes per heading level (mobile-first)
+    const headingSizeClass: Record<string, string> = {
+      h1: 'text-4xl sm:text-5xl md:text-6xl lg:text-7xl',
+      h2: 'text-3xl sm:text-4xl md:text-5xl',
+      h3: 'text-2xl sm:text-3xl md:text-4xl',
+      h4: 'text-xl sm:text-2xl md:text-3xl',
+      h5: 'text-lg sm:text-xl md:text-2xl',
+      h6: 'text-base sm:text-lg md:text-xl',
+    }
+
+    // Shared typography model: legacy props are migrated, new prop wins
+    const typo: TypographyStyle = { ...legacyTypography(props), ...(props.typography || {}) }
+
+    // Fluid mode: single clamp() from the desktop size so it auto-shrinks
+    const desktopSize = typo.fontSizeDesktop || typo.fontSize
+    const fluidSizeStyle: React.CSSProperties = {}
+    if (fluidSize && desktopSize) {
+      const maxPx = TEXT_SIZE_PX[desktopSize] || 48
+      const minPx = Math.max(16, Math.round(maxPx * 0.5))
+      const vw = Math.round((maxPx / 1280) * 1000) / 10
+      fluidSizeStyle.fontSize = `clamp(${minPx}px, ${vw}vw, ${maxPx}px)`
+    }
+
+    // Fixed mode: per-device cascade (base = mobile, md: = tablet, xl: = desktop)
+    const sizeClass = typographyFontSizeClass(typo)
+    const selectedSizeClass = sizeClass || headingSizeClass[currentLevel] || 'text-3xl sm:text-4xl md:text-5xl'
+
+    // Typography override classes (size handled separately above)
+    const typographyClasses = typographyClassNames({ ...typo, fontSize: '' })
+
+    // Inline styles that have no Tailwind utility: word spacing, stroke & fluid size
+    const typographyStyle: React.CSSProperties = {
+      ...customTextStyle,
+      ...fluidSizeStyle,
+      ...(wordSpacing ? { wordSpacing: `${wordSpacing}px` } : {}),
+      ...(textStrokeWidth
+        ? {
+            // Clamp width and validate the color so input can't inject CSS.
+            WebkitTextStroke: `${Math.max(0, Number(textStrokeWidth) || 0)}px ${safeColorOr(
+              textStrokeColor,
+              'currentColor'
+            )}`,
+          }
+        : {}),
     }
 
     const alignClass: Record<string, string> = {
@@ -172,7 +326,6 @@ export const Heading: ComponentConfig<HeadingProps> = {
       lg: 'py-8 sm:py-12',
     }
 
-    const selectedSizeClass = headingSizeClass[currentLevel] || 'text-3xl sm:text-4xl md:text-5xl'
     const selectedStyleClass = headingStyleClass[style as string] || 'text-foreground font-bold tracking-tight'
     const selectedAlignClass = alignClass[align as string] || 'text-center'
     const selectedAlignBarClass = alignBarClass[align as string] || 'mx-auto'
@@ -183,19 +336,23 @@ export const Heading: ComponentConfig<HeadingProps> = {
       <div className={`w-full ${selectedPyClass}`}>
         <div className={`mx-auto px-4 sm:px-6 ${selectedMaxWClass} ${selectedAlignClass}`}>
           <HeadingTag
-            style={customTextStyle}
-            className={`${selectedSizeClass} ${selectedStyleClass} transition-all`}
+            style={typographyStyle}
+            className={cn(
+              selectedSizeClass,
+              selectedStyleClass,
+              typographyClasses,
+              'whitespace-pre-line transition-all'
+            )}
           >
             {headingText}
           </HeadingTag>
 
           {accentBar !== 'none' && (
             <div
-              className={`mt-4 h-1 max-w-xs rounded-full ${
-                accentBar === 'gradient'
+              className={`mt-4 h-1 max-w-xs rounded-full ${accentBar === 'gradient'
                   ? 'bg-gradient-to-r from-transparent via-lime-500 to-transparent'
                   : 'bg-lime-500'
-              } ${selectedAlignBarClass}`}
+                } ${selectedAlignBarClass}`}
               aria-hidden="true"
             />
           )}

@@ -1,4 +1,4 @@
-import { FieldLabel, type CustomField } from '@measured/puck'
+import { FieldLabel, type CustomField } from '@puckeditor/core'
 import { MapPin, MapPinned, TriangleAlert, Search } from 'lucide-react'
 import { Input } from '../ui/input'
 

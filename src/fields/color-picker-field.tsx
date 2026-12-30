@@ -1,7 +1,8 @@
-import { FieldLabel, type CustomField } from '@measured/puck'
+import { FieldLabel, type CustomField } from '@puckeditor/core'
 import { Palette, RotateCcw, Check } from 'lucide-react'
 import { useRef } from 'react'
 import { Input } from '../ui/input'
+import { isLightColor } from '../utils'
 
 export interface ColorPickerFieldOptions {
   label?: string
@@ -41,16 +42,19 @@ function ColorPickerFieldRender({
   label = 'Background Color',
   description = 'Pick a color from the palette or enter a HEX code.',
   presets = DEFAULT_PRESETS,
+  defaultColor = 'transparent',
 }: {
-  value: string | undefined
+  value: string | null | undefined
   onChange: (val: string) => void
   label?: string
   description?: string
   presets?: { label: string; value: string }[]
+  defaultColor?: string
 }) {
-  const colorInputRef = useRef<HTMLInputElement>(null)
-  const currentColor = value || 'transparent'
+  // Data Puck lama bisa menyimpan null (bukan undefined) — normalisasi ke default.
+  const currentColor = value != null ? value : defaultColor || 'transparent'
   const isTransparent = currentColor === 'transparent' || !currentColor
+  const resetValue = presets.some((preset) => preset.value === '') ? '' : 'transparent'
 
   // Safe hex color for HTML5 input type="color" (must be valid 7-char hex)
   const pickerColor =
@@ -68,35 +72,30 @@ function ColorPickerFieldRender({
         {/* Color preview box + Native Color Picker + Hex Input */}
         <div className="flex items-center gap-2">
           {/* Swatch & Picker trigger */}
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => colorInputRef.current?.click()}
-              className="w-9 h-9 rounded-lg border-2 border-border/80 shadow-xs flex items-center justify-center overflow-hidden cursor-pointer transition-colors relative"
-              title="Click to open color picker"
-              style={{
-                backgroundColor: isTransparent ? '#ffffff' : currentColor,
-                backgroundImage: isTransparent
-                  ? 'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)'
-                  : 'none',
-                backgroundSize: '8px 8px',
-                backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0px',
-              }}
-            >
-              {isTransparent ? (
-                <div className="w-full h-0.5 bg-red-500 rotate-45 transform" />
-              ) : null}
-            </button>
+          <label
+            className="relative shrink-0 block w-9 h-9 rounded-lg border-2 border-border/80 shadow-xs overflow-hidden cursor-pointer transition-colors"
+            title="Click to open color picker"
+            style={{
+              backgroundColor: isTransparent ? '#ffffff' : currentColor,
+              backgroundImage: isTransparent
+                ? 'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)'
+                : 'none',
+              backgroundSize: '8px 8px',
+              backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0px',
+            }}
+          >
+            {isTransparent ? (
+              <div className="w-full h-0.5 bg-red-500 rotate-45 transform absolute top-1/2 left-0 -translate-y-1/2 pointer-events-none" />
+            ) : null}
 
-            {/* Hidden native input color */}
+            {/* Native input color directly clickable */}
             <input
-              ref={colorInputRef}
               type="color"
               value={pickerColor}
               onChange={(e) => onChange(e.target.value)}
-              className="absolute inset-0 opacity-0 pointer-events-none w-0 h-0"
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer p-0 m-0 border-0"
             />
-          </div>
+          </label>
 
           {/* Hex Input */}
           <div className="flex-1 relative">
@@ -112,9 +111,9 @@ function ColorPickerFieldRender({
           {/* Reset / Clear button */}
           <button
             type="button"
-            onClick={() => onChange('transparent')}
+            onClick={() => onChange(resetValue)}
             className="h-9 px-2.5 rounded-lg border border-border bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground text-xs flex items-center gap-1 cursor-pointer transition-colors"
-            title="Reset to transparent"
+            title={resetValue === 'transparent' ? 'Reset to transparent' : 'Reset to default color'}
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="text-[11px]">Reset</span>
@@ -128,8 +127,10 @@ function ColorPickerFieldRender({
           </span>
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {presets.map((preset) => {
-              const active = currentColor === preset.value
-              const presetTransparent = preset.value === 'transparent'
+              const presetTransparent = !preset.value || preset.value === 'transparent'
+              const active = presetTransparent
+                ? isTransparent
+                : currentColor.toLowerCase() === preset.value.toLowerCase()
 
               return (
                 <button
@@ -157,11 +158,7 @@ function ColorPickerFieldRender({
                   {active && !presetTransparent && (
                     <Check
                       className={`w-3.5 h-3.5 stroke-3 ${
-                        preset.value === '#ffffff' ||
-                        preset.value === '#f8fafc' ||
-                        preset.value === '#e2e8f0'
-                          ? 'text-black'
-                          : 'text-white'
+                        isLightColor(preset.value) ? 'text-black' : 'text-white'
                       }`}
                     />
                   )}
@@ -184,6 +181,7 @@ export function createColorPickerField(options: ColorPickerFieldOptions = {}): C
     label = 'Background Color',
     description = 'Pick a color from the palette or enter a HEX code.',
     presets = DEFAULT_PRESETS,
+    defaultColor = 'transparent',
   } = options
 
   return {
@@ -196,6 +194,7 @@ export function createColorPickerField(options: ColorPickerFieldOptions = {}): C
         label={label}
         description={description}
         presets={presets}
+        defaultColor={defaultColor}
       />
     ),
   }

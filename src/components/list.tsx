@@ -1,4 +1,4 @@
-import type { ComponentConfig } from '@measured/puck'
+import { FieldTab, type ComponentConfig } from '@puckeditor/core'
 import { Check, ChevronRight, X } from 'lucide-react'
 import type { ListListItem, ListProps } from '../types'
 import { cn } from '../utils'
@@ -77,7 +77,9 @@ function ListRender({
   return (
     <div
       className={cn(
-        'w-full mx-auto px-4 sm:px-6',
+        // Pin text-left: text-align inherits from the host page/Container
+        // (e.g. a text-center section), which scrambles marker vs text alignment.
+        'w-full mx-auto px-4 sm:px-6 text-left',
         maxWidthClasses[maxWidth] || 'max-w-4xl',
         paddingClasses[paddingY] || 'py-8'
       )}
@@ -145,10 +147,14 @@ export const List: ComponentConfig<ListProps> = {
         title: {
           type: 'text',
           label: 'Title',
+          contentEditable: true,
+          placeholder: 'List item',
         },
         description: {
           type: 'textarea',
           label: 'Description (optional)',
+          contentEditable: true,
+          placeholder: 'Description',
         },
       },
     },
@@ -206,6 +212,21 @@ export const List: ComponentConfig<ListProps> = {
       ],
     },
   },
+  renderFields: ({ fields }) => (
+    <>
+      <FieldTab label="Content">{fields.items}</FieldTab>
+      <FieldTab label="Style">
+        {fields.listType}
+        {fields.titleColor}
+        {fields.descriptionColor}
+      </FieldTab>
+      <FieldTab label="Advanced">
+        {fields.columns}
+        {fields.maxWidth}
+        {fields.paddingY}
+      </FieldTab>
+    </>
+  ),
   defaultProps: {
     items: [
       {

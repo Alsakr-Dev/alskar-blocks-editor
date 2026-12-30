@@ -1,5 +1,5 @@
 import * as React from 'react'
-import type { ComponentConfig } from '@measured/puck'
+import { FieldTab, type ComponentConfig } from '@puckeditor/core'
 import { ChevronDown, Plus } from 'lucide-react'
 import type { AccordionProps } from '../types'
 import { cn } from '../utils'
@@ -216,10 +216,14 @@ export const Accordion: ComponentConfig<AccordionProps> = {
         title: {
           type: 'text',
           label: 'Title / Question',
+          contentEditable: true,
+          placeholder: 'Question',
         },
         content: {
           type: 'textarea',
           label: 'Content / Answer',
+          contentEditable: true,
+          placeholder: 'Answer',
         },
       },
     },
@@ -279,6 +283,21 @@ export const Accordion: ComponentConfig<AccordionProps> = {
       ],
     },
   },
+  renderFields: ({ fields }) => (
+    <>
+      <FieldTab label="Content">{fields.items}</FieldTab>
+      <FieldTab label="Style">
+        {fields.style}
+        {fields.iconStyle}
+      </FieldTab>
+      <FieldTab label="Advanced">
+        {fields.allowMultiple}
+        {fields.defaultOpenFirst}
+        {fields.maxWidth}
+        {fields.paddingY}
+      </FieldTab>
+    </>
+  ),
   defaultProps: {
     items: [
       {

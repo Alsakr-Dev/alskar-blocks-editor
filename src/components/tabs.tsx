@@ -1,4 +1,4 @@
-import type { ComponentConfig } from '@measured/puck'
+import { FieldTab, type ComponentConfig } from '@puckeditor/core'
 import type { TabsProps } from '../types'
 import { Tabs as TabsUI, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 import { cn } from '../utils'
@@ -77,10 +77,14 @@ export const Tabs: ComponentConfig<TabsProps> = {
         title: {
           type: 'text',
           label: 'Tab Label',
+          contentEditable: true,
+          placeholder: 'Tab',
         },
         content: {
           type: 'textarea',
           label: 'Content',
+          contentEditable: true,
+          placeholder: 'Tab content',
         },
       },
     },
@@ -114,6 +118,16 @@ export const Tabs: ComponentConfig<TabsProps> = {
       ],
     },
   },
+  renderFields: ({ fields }) => (
+    <>
+      <FieldTab label="Content">{fields.tabs}</FieldTab>
+      <FieldTab label="Style">{fields.variant}</FieldTab>
+      <FieldTab label="Advanced">
+        {fields.maxWidth}
+        {fields.paddingY}
+      </FieldTab>
+    </>
+  ),
   defaultProps: {
     tabs: [
       {
