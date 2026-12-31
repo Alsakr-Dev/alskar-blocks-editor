@@ -1,10 +1,58 @@
 import { FieldTab, type ComponentConfig } from '@puckeditor/core'
 import type { BadgeProps } from '../types'
 import { createColorPickerField } from '../fields/color-picker-field'
-import { createSliderField } from '../fields/slider-field'
+import { createResponsiveSelectField } from '../fields/responsive-select-field'
+import { createResponsiveSliderField } from '../fields/responsive-slider-field'
 import { createTypographyField } from '../fields/typography-field'
+import {
+  buildResponsiveBlockCss,
+  buildResponsiveOptionalBlockCss,
+  clampCssNumber,
+  isResponsiveObject,
+  isResponsiveSelectObject,
+  readResponsiveNumber,
+  readResponsiveSelect,
+  toInstanceClass,
+} from '../responsive'
 import { cn, normalizeLinkHref, safeColorOr } from '../utils'
 import { typographyClassNames } from '../typography'
+
+// Literal Tailwind class maps (scanned statically by host @source)
+const BADGE_SIZE_BASE: Record<'sm' | 'default' | 'lg', string> = {
+  sm: 'px-2 py-0.5 text-xs',
+  default: 'px-3 py-1 text-sm',
+  lg: 'px-4 py-1.5 text-base',
+}
+
+const BADGE_SIZE_MD: Record<'sm' | 'default' | 'lg', string> = {
+  sm: 'md:px-2 md:py-0.5 md:text-xs',
+  default: 'md:px-3 md:py-1 md:text-sm',
+  lg: 'md:px-4 md:py-1.5 md:text-base',
+}
+
+const BADGE_SIZE_XL: Record<'sm' | 'default' | 'lg', string> = {
+  sm: 'xl:px-2 xl:py-0.5 xl:text-xs',
+  default: 'xl:px-3 xl:py-1 xl:text-sm',
+  lg: 'xl:px-4 xl:py-1.5 xl:text-base',
+}
+
+const DOT_SIZE_BASE: Record<'sm' | 'default' | 'lg', string> = {
+  sm: 'size-1.5',
+  default: 'size-2',
+  lg: 'size-2.5',
+}
+
+const DOT_SIZE_MD: Record<'sm' | 'default' | 'lg', string> = {
+  sm: 'md:size-1.5',
+  default: 'md:size-2',
+  lg: 'md:size-2.5',
+}
+
+const DOT_SIZE_XL: Record<'sm' | 'default' | 'lg', string> = {
+  sm: 'xl:size-1.5',
+  default: 'xl:size-2',
+  lg: 'xl:size-2.5',
+}
 
 export const Badge: ComponentConfig<BadgeProps> = {
   label: 'Badge',
@@ -55,15 +103,15 @@ export const Badge: ComponentConfig<BadgeProps> = {
     textColor: createColorPickerField({
       label: 'Custom Text Color',
     }),
-    size: {
-      type: 'select',
+    size: createResponsiveSelectField<'sm' | 'default' | 'lg'>({
       label: 'Size',
+      fallback: 'default',
       options: [
         { label: 'Small', value: 'sm' },
         { label: 'Standard (Default)', value: 'default' },
         { label: 'Large', value: 'lg' },
       ],
-    },
+    }),
     typography: createTypographyField({
       label: 'Typography',
     }),
@@ -78,38 +126,42 @@ export const Badge: ComponentConfig<BadgeProps> = {
         { label: 'Double', value: 'double' },
       ],
     },
-    borderWidthPx: createSliderField({
+    borderWidthPx: createResponsiveSliderField({
       label: 'Border Width',
       min: 0,
       max: 12,
       step: 1,
       unit: 'px',
+      fallback: 1,
     }),
     borderColor: createColorPickerField({
       label: 'Border Color',
     }),
-    borderRadiusPx: createSliderField({
+    borderRadiusPx: createResponsiveSliderField({
       label: 'Corner Radius',
       min: 0,
       max: 64,
       step: 1,
       unit: 'px',
+      fallback: 0,
       description: '0 = pill (fully rounded)',
     }),
-    paddingXPx: createSliderField({
+    paddingXPx: createResponsiveSliderField({
       label: 'Padding Horizontal',
       min: 0,
       max: 48,
       step: 2,
       unit: 'px',
+      fallback: 0,
       description: '0 = follow size preset',
     }),
-    paddingYPx: createSliderField({
+    paddingYPx: createResponsiveSliderField({
       label: 'Padding Vertical',
       min: 0,
       max: 24,
       step: 2,
       unit: 'px',
+      fallback: 0,
       description: '0 = follow size preset',
     }),
     align: {
@@ -178,6 +230,7 @@ export const Badge: ComponentConfig<BadgeProps> = {
     paddingYPx: 0,
   },
   render: ({
+    id,
     label = 'New',
     href = '',
     targetBlank = false,
@@ -221,17 +274,91 @@ export const Badge: ComponentConfig<BadgeProps> = {
       custom: 'text-foreground',
     }
 
-    const sizeClasses: Record<string, string> = {
-      sm: 'px-2 py-0.5 text-xs',
-      default: 'px-3 py-1 text-sm',
-      lg: 'px-4 py-1.5 text-base',
-    }
+    const resolvedSize = readResponsiveSelect(size, 'default')
+    const isResponsiveSize = isResponsiveSelectObject(size)
+    const sizeClass = isResponsiveSize
+      ? cn(
+          BADGE_SIZE_BASE[resolvedSize.mobile],
+          resolvedSize.tablet !== resolvedSize.mobile && BADGE_SIZE_MD[resolvedSize.tablet],
+          resolvedSize.desktop !== resolvedSize.tablet && BADGE_SIZE_XL[resolvedSize.desktop]
+        )
+      : BADGE_SIZE_BASE[resolvedSize.desktop] || 'px-3 py-1 text-sm'
 
-    const dotSizeClasses: Record<string, string> = {
-      sm: 'size-1.5',
-      default: 'size-2',
-      lg: 'size-2.5',
-    }
+    const dotSize = isResponsiveSize
+      ? cn(
+          DOT_SIZE_BASE[resolvedSize.mobile],
+          resolvedSize.tablet !== resolvedSize.mobile && DOT_SIZE_MD[resolvedSize.tablet],
+          resolvedSize.desktop !== resolvedSize.tablet && DOT_SIZE_XL[resolvedSize.desktop]
+        )
+      : DOT_SIZE_BASE[resolvedSize.desktop] || 'size-2'
+
+    const borderWidthResolved = readResponsiveNumber(borderWidthPx, 1)
+    const borderRadiusResolved = readResponsiveNumber(borderRadiusPx, 0)
+    const paddingXResolved = readResponsiveNumber(paddingXPx, 0)
+    const paddingYResolved = readResponsiveNumber(paddingYPx, 0)
+
+    const hasBorder =
+      borderStyle !== 'none' &&
+      Math.max(borderWidthResolved.mobile, borderWidthResolved.tablet, borderWidthResolved.desktop) > 0
+    const responsiveBorderWidth = hasBorder && isResponsiveObject(borderWidthPx)
+    const responsiveRadius =
+      isResponsiveObject(borderRadiusPx) &&
+      Math.max(borderRadiusResolved.mobile, borderRadiusResolved.tablet, borderRadiusResolved.desktop) > 0
+    const responsivePaddingX =
+      isResponsiveObject(paddingXPx) &&
+      Math.max(paddingXResolved.mobile, paddingXResolved.tablet, paddingXResolved.desktop) > 0
+    const responsivePaddingY =
+      isResponsiveObject(paddingYPx) &&
+      Math.max(paddingYResolved.mobile, paddingYResolved.tablet, paddingYResolved.desktop) > 0
+
+    const instanceClass = toInstanceClass(
+      'alskar-badge',
+      id,
+      JSON.stringify({ borderWidthResolved, borderRadiusResolved, paddingXResolved, paddingYResolved })
+    )
+
+    const blockDeclarations = [
+      ...(responsiveBorderWidth
+        ? [
+            {
+              property: 'border-width',
+              values: borderWidthResolved,
+              format: (v: number) => `${clampCssNumber(v, 0, 12)}px`,
+            },
+          ]
+        : []),
+      ...(responsiveRadius
+        ? [
+            {
+              property: 'border-radius',
+              values: borderRadiusResolved,
+              format: (v: number) => `${clampCssNumber(v, 0, 999)}px`,
+            },
+          ]
+        : []),
+    ]
+
+    const optionalDeclarations = [
+      ...(responsivePaddingX
+        ? [
+            { property: 'padding-left', values: paddingXResolved, min: 0, max: 48 },
+            { property: 'padding-right', values: paddingXResolved, min: 0, max: 48 },
+          ]
+        : []),
+      ...(responsivePaddingY
+        ? [
+            { property: 'padding-top', values: paddingYResolved, min: 0, max: 24 },
+            { property: 'padding-bottom', values: paddingYResolved, min: 0, max: 24 },
+          ]
+        : []),
+    ]
+
+    const responsiveCss = [
+      blockDeclarations.length ? buildResponsiveBlockCss(instanceClass, blockDeclarations) : '',
+      optionalDeclarations.length ? buildResponsiveOptionalBlockCss(instanceClass, optionalDeclarations) : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
 
     const customStyle: React.CSSProperties = {}
 
@@ -240,19 +367,25 @@ export const Badge: ComponentConfig<BadgeProps> = {
       if (textColor) customStyle.color = safeColorOr(textColor, 'inherit')
     }
 
-    // Border / radius / padding overrides (safe numeric values inline).
-    if (borderStyle !== 'none' && borderWidthPx > 0) {
-      customStyle.borderWidth = `${Math.max(0, Math.min(12, borderWidthPx))}px`
+    // Border / radius / padding overrides (inline only when non-responsive).
+    if (hasBorder) {
+      if (!responsiveBorderWidth) {
+        customStyle.borderWidth = `${clampCssNumber(borderWidthResolved.desktop, 0, 12)}px`
+      }
       customStyle.borderStyle = borderStyle
       if (borderColor) customStyle.borderColor = safeColorOr(borderColor, 'currentColor')
     }
-    if (borderRadiusPx > 0) {
-      customStyle.borderRadius = `${Math.max(0, Math.min(999, borderRadiusPx))}px`
+    if (!responsiveRadius && borderRadiusResolved.desktop > 0) {
+      customStyle.borderRadius = `${clampCssNumber(borderRadiusResolved.desktop, 0, 999)}px`
     }
-    if (paddingXPx > 0) customStyle.paddingLeft = customStyle.paddingRight = `${Math.min(48, paddingXPx)}px`
-    if (paddingYPx > 0) customStyle.paddingTop = customStyle.paddingBottom = `${Math.min(24, paddingYPx)}px`
-
-    const dotSize = dotSizeClasses[size] || 'size-2'
+    if (!responsivePaddingX && paddingXResolved.desktop > 0) {
+      const px = clampCssNumber(paddingXResolved.desktop, 0, 48)
+      customStyle.paddingLeft = customStyle.paddingRight = `${px}px`
+    }
+    if (!responsivePaddingY && paddingYResolved.desktop > 0) {
+      const py = clampCssNumber(paddingYResolved.desktop, 0, 24)
+      customStyle.paddingTop = customStyle.paddingBottom = `${py}px`
+    }
 
     const renderDot = () => {
       if (dot === 'solid') {
@@ -275,10 +408,11 @@ export const Badge: ComponentConfig<BadgeProps> = {
     }
 
     const badgeClasses = cn(
-      'inline-flex max-w-full items-center gap-1.5 whitespace-nowrap whitespace-nowrap rounded-full font-medium',
+      'inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full font-medium',
       variantClasses[variant] || 'bg-primary text-primary-foreground',
-      sizeClasses[size] || 'px-3 py-1 text-sm',
-      typographyClassNames(typography)
+      sizeClass,
+      typographyClassNames(typography),
+      responsiveCss && instanceClass
     )
 
     const badge = (
@@ -289,25 +423,28 @@ export const Badge: ComponentConfig<BadgeProps> = {
     )
 
     return (
-      <div
-        className={cn(
-          'flex w-full ',
-          alignClasses[align] || 'justify-start',
-          paddingClasses[paddingY] || 'py-0'
-        )}
-      >
-        {safeHref ? (
-          <a
-            href={safeHref}
-            target={targetBlank ? '_blank' : undefined}
-            rel={targetBlank ? 'noreferrer noopener' : undefined}
-          >
-            {badge}
-          </a>
-        ) : (
-          badge
-        )}
-      </div>
+      <>
+        {responsiveCss && <style>{responsiveCss}</style>}
+        <div
+          className={cn(
+            'flex w-full',
+            alignClasses[align] || 'justify-start',
+            paddingClasses[paddingY] || 'py-0'
+          )}
+        >
+          {safeHref ? (
+            <a
+              href={safeHref}
+              target={targetBlank ? '_blank' : undefined}
+              rel={targetBlank ? 'noreferrer noopener' : undefined}
+            >
+              {badge}
+            </a>
+          ) : (
+            badge
+          )}
+        </div>
+      </>
     )
   },
 }

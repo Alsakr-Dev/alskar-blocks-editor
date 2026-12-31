@@ -68,6 +68,7 @@ __export(index_exports, {
   UISlider: () => Slider3,
   Video: () => Video2,
   buildResponsiveBlockCss: () => buildResponsiveBlockCss,
+  buildResponsiveOptionalBlockCss: () => buildResponsiveOptionalBlockCss,
   buildResponsivePropertyCss: () => buildResponsivePropertyCss,
   buttonVariants: () => buttonVariants,
   clampCssNumber: () => clampCssNumber,
@@ -6135,6 +6136,30 @@ function buildResponsivePropertyCss(className, property, values, opts) {
     }
   ]);
 }
+function buildResponsiveOptionalBlockCss(className, declarations) {
+  const base = [];
+  const tablet = [];
+  const desktop = [];
+  for (const declaration of declarations) {
+    if (!/^[a-zA-Z-]+$/.test(declaration.property)) continue;
+    const unit = declaration.unit ?? "px";
+    const m = clampCssNumber(declaration.values.mobile, declaration.min, declaration.max);
+    const t = clampCssNumber(declaration.values.tablet, declaration.min, declaration.max);
+    const d = clampCssNumber(declaration.values.desktop, declaration.min, declaration.max);
+    if (m > 0) base.push(`${declaration.property}: ${m}${unit};`);
+    if (t !== m) {
+      tablet.push(`${declaration.property}: ${t > 0 ? `${t}${unit}` : "revert-layer"};`);
+    }
+    if (d !== t) {
+      desktop.push(`${declaration.property}: ${d > 0 ? `${d}${unit}` : "revert-layer"};`);
+    }
+  }
+  return [
+    base.length ? `.${className} { ${base.join(" ")} }` : "",
+    tablet.length ? `@media (min-width: ${BREAKPOINTS.tablet}px) { .${className} { ${tablet.join(" ")} } }` : "",
+    desktop.length ? `@media (min-width: ${BREAKPOINTS.desktop}px) { .${className} { ${desktop.join(" ")} } }` : ""
+  ].filter(Boolean).join("\n");
+}
 
 // src/fields/responsive-slider-field.tsx
 var import_jsx_runtime13 = require("react/jsx-runtime");
@@ -7363,12 +7388,13 @@ var containerFields = {
       { label: "Stretch", value: "stretch" }
     ]
   },
-  gapPx: createSliderField({
+  gapPx: createResponsiveSliderField({
     label: "Item Gap",
     min: 0,
     max: 64,
     step: 2,
-    unit: "px"
+    unit: "px",
+    fallback: 0
   }),
   background: {
     type: "select",
@@ -7434,12 +7460,13 @@ var containerFields = {
     step: 5,
     unit: "deg"
   }),
-  borderWidthPx: createSliderField({
+  borderWidthPx: createResponsiveSliderField({
     label: "Border Width",
     min: 0,
     max: 16,
     step: 1,
     unit: "px",
+    fallback: 0,
     description: "0 = no custom border (use Preset Style borders)"
   }),
   borderStyle: {
@@ -7455,12 +7482,13 @@ var containerFields = {
   borderColor: createColorPickerField({
     label: "Border Color"
   }),
-  borderRadiusPx: createSliderField({
+  borderRadiusPx: createResponsiveSliderField({
     label: "Corner Radius",
     min: 0,
     max: 64,
     step: 1,
-    unit: "px"
+    unit: "px",
+    fallback: 0
   }),
   shadow: {
     type: "select",
@@ -7743,11 +7771,18 @@ function buildContainerResponsiveStyle(input) {
   const marginResolved = marginLinked ? { top: marginTop, right: marginTop, bottom: marginTop, left: marginTop } : { top: marginTop, right: marginRight, bottom: marginBottom, left: marginLeft };
   const contentWidth = readResponsiveNumber(input.contentWidth, 0);
   const minHeight = readResponsiveNumber(input.minHeight, 0);
+  const gapPx = readResponsiveNumber(input.gapPx, 0);
+  const borderWidthPx = readResponsiveNumber(input.borderWidthPx, 0);
+  const borderRadiusPx = readResponsiveNumber(input.borderRadiusPx, 0);
+  const borderActive = Math.max(borderWidthPx.mobile, borderWidthPx.tablet, borderWidthPx.desktop) > 0;
   const responsive = {
-    padding: isCustomPadding && [paddingTop, paddingRight, paddingBottom, paddingLeft].some(isResponsiveObject),
-    margin: [marginTop, marginRight, marginBottom, marginLeft].some(isResponsiveObject),
+    padding: isCustomPadding && [input.paddingTop, input.paddingRight, input.paddingBottom, input.paddingLeft].some(isResponsiveObject),
+    margin: [input.marginTop, input.marginRight, input.marginBottom, input.marginLeft].some(isResponsiveObject),
     width: isResponsiveObject(input.contentWidth),
-    minHeight: input.minHeightMode !== void 0 && input.minHeightMode !== "none" && isResponsiveObject(input.minHeight)
+    minHeight: input.minHeightMode !== void 0 && input.minHeightMode !== "none" && isResponsiveObject(input.minHeight),
+    gap: input.display !== "block" && isResponsiveObject(input.gapPx),
+    borderWidth: borderActive && isResponsiveObject(input.borderWidthPx),
+    borderRadius: isResponsiveObject(input.borderRadiusPx) && Math.max(borderRadiusPx.mobile, borderRadiusPx.tablet, borderRadiusPx.desktop) > 0
   };
   const minHeightActive = input.minHeightMode === "px" || input.minHeightMode === "vh" ? Math.max(minHeight.mobile, minHeight.tablet, minHeight.desktop) > 0 : false;
   const cssParts = [];
@@ -7792,13 +7827,29 @@ function buildContainerResponsiveStyle(input) {
       ])
     );
   }
+  if (responsive.gap) {
+    cssParts.push(
+      buildResponsiveBlockCss(`${baseClass}-g`, [
+        { property: "gap", values: gapPx, format: pxFormatter2(0, 64) }
+      ])
+    );
+  }
+  const surfaceDeclarations = [
+    ...responsive.borderWidth ? [{ property: "border-width", values: borderWidthPx, format: pxFormatter2(0, 16) }] : [],
+    ...responsive.borderRadius ? [{ property: "border-radius", values: borderRadiusPx, format: pxFormatter2(0, 64) }] : []
+  ];
+  if (surfaceDeclarations.length) {
+    cssParts.push(buildResponsiveBlockCss(`${baseClass}-s`, surfaceDeclarations));
+  }
   return {
     css: cssParts.filter(Boolean).join("\n"),
     classes: {
       padding: responsive.padding ? `${baseClass}-p` : "",
       margin: responsive.margin ? `${baseClass}-m` : "",
       width: responsive.width ? `${baseClass}-w` : "",
-      minHeight: responsive.minHeight ? `${baseClass}-h` : ""
+      minHeight: responsive.minHeight ? `${baseClass}-h` : "",
+      gap: responsive.gap ? `${baseClass}-g` : "",
+      surface: surfaceDeclarations.length ? `${baseClass}-s` : ""
     },
     responsive,
     resolved: {
@@ -7815,9 +7866,13 @@ function buildContainerResponsiveStyle(input) {
         left: marginResolved.left.mobile
       },
       contentWidth: contentWidth.desktop,
-      minHeight: minHeight.desktop
+      minHeight: minHeight.desktop,
+      gapPx: gapPx.desktop,
+      borderWidthPx: borderWidthPx.desktop,
+      borderRadiusPx: borderRadiusPx.desktop
     },
-    minHeightActive
+    minHeightActive,
+    borderActive
   };
 }
 
@@ -7882,6 +7937,10 @@ var renderContainer = (props) => {
   const isCustomPadding = paddingMode === "custom";
   const responsiveStyle = buildContainerResponsiveStyle({
     id,
+    display,
+    gapPx,
+    borderWidthPx,
+    borderRadiusPx,
     minHeightMode,
     contentWidth,
     minHeight,
@@ -7909,10 +7968,13 @@ var renderContainer = (props) => {
   const isMinHeightActive = responsiveStyle.minHeightActive;
   const visibilityClass = VISIBILITY_CLASS[visibility] || "";
   const borderPresetClass = BORDER_PRESET_CLASS[background] || "";
-  const customBorderStyle = borderWidthPx > 0 ? {
-    border: `${borderWidthPx}px ${borderStyle} ${borderColor || "var(--border)"}`
+  const customBorderStyle = responsiveStyle.borderActive ? responsive.borderWidth ? {
+    borderStyle,
+    borderColor: borderColor || "var(--border)"
+  } : {
+    border: `${resolved.borderWidthPx}px ${borderStyle} ${borderColor || "var(--border)"}`
   } : {};
-  const borderRadiusStyle = borderRadiusPx !== void 0 && borderRadiusPx > 0 ? { borderRadius: `${borderRadiusPx}px` } : {};
+  const borderRadiusStyle = !responsive.borderRadius && resolved.borderRadiusPx > 0 ? { borderRadius: `${resolved.borderRadiusPx}px` } : {};
   const radiusClass = RADIUS_CLASS[borderRadius] || "rounded-none";
   const shadowClass = SHADOW_CLASS[shadow] || "";
   const alignClass = TEXT_ALIGN_CLASS[contentAlign] || "text-left";
@@ -7947,8 +8009,8 @@ var renderContainer = (props) => {
   const gridJustifyItemsClass = GRID_JUSTIFY_ITEMS_CLASS[gridJustifyItems] || "justify-items-stretch";
   let layoutClass = "w-full";
   const dropZoneStyle = {};
-  if (gapPx !== void 0 && display !== "block") {
-    dropZoneStyle.gap = `${gapPx}px`;
+  if (gapPx !== void 0 && display !== "block" && !responsive.gap) {
+    dropZoneStyle.gap = `${resolved.gapPx}px`;
   }
   if (display === "grid") {
     const cols = readResponsiveNumber(gridColumns, 3);
@@ -7974,7 +8036,7 @@ var renderContainer = (props) => {
             "div",
             {
               style: { ...customStyle, ...paddingStyle, ...customBorderStyle, ...borderRadiusStyle, ...minHeightStyle, ...zIndexStyle },
-              className: `w-full mx-auto relative ${overflowClass} ${maxWClass} ${borderPresetClass} ${isCustomPadding ? "" : `${pxClass} ${pyClass}`} ${radiusClass} ${shadowClass} ${alignClass} ${isMinHeightActive ? "flex flex-col" : ""} ${classes.padding} ${classes.minHeight} ${RESET_INNER_CLASS} transition-all`,
+              className: `w-full mx-auto relative ${overflowClass} ${maxWClass} ${borderPresetClass} ${isCustomPadding ? "" : `${pxClass} ${pyClass}`} ${radiusClass} ${shadowClass} ${alignClass} ${isMinHeightActive ? "flex flex-col" : ""} ${classes.padding} ${classes.minHeight} ${classes.surface} ${RESET_INNER_CLASS} transition-all`,
               children: [
                 backgroundImage && overlayClass && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: `absolute inset-0 z-0 pointer-events-none ${overlayClass}` }),
                 /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
@@ -7986,7 +8048,7 @@ var renderContainer = (props) => {
                       {
                         zone: "default",
                         disallow: ["Hero"],
-                        className: layoutClass,
+                        className: `${layoutClass} ${classes.gap}`,
                         style: dropZoneStyle
                       }
                     )
@@ -8005,7 +8067,7 @@ var renderContainer = (props) => {
       "section",
       {
         style: { ...customStyle, ...paddingStyle, ...customBorderStyle, ...borderRadiusStyle, ...minHeightStyle, ...zIndexStyle, ...marginStyle },
-        className: `w-full relative flex flex-col ${overflowClass} ${borderPresetClass} ${isCustomPadding ? "py-0" : pyClass} ${radiusClass} ${shadowClass} ${visibilityClass} ${classes.padding} ${classes.minHeight} ${classes.margin} transition-all`,
+        className: `w-full relative flex flex-col ${overflowClass} ${borderPresetClass} ${isCustomPadding ? "py-0" : pyClass} ${radiusClass} ${shadowClass} ${visibilityClass} ${classes.padding} ${classes.minHeight} ${classes.margin} ${classes.surface} transition-all`,
         children: [
           backgroundImage && overlayClass && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: `absolute inset-0 z-0 pointer-events-none ${overlayClass}` }),
           /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
@@ -8018,7 +8080,7 @@ var renderContainer = (props) => {
                 {
                   zone: "default",
                   disallow: ["Hero"],
-                  className: layoutClass,
+                  className: `${layoutClass} ${classes.gap}`,
                   style: dropZoneStyle
                 }
               )
@@ -9512,12 +9574,13 @@ var Image2 = {
       label: "Border Color",
       presets: TEXT_COLOR_PRESETS
     }),
-    borderRadius: createSliderField({
+    borderRadius: createResponsiveSliderField({
       label: "Corner Radius",
       min: 0,
       max: 64,
       step: 1,
-      unit: "px"
+      unit: "px",
+      fallback: 0
     }),
     // Advanced
     resolution: {
@@ -9531,19 +9594,21 @@ var Image2 = {
         { label: "2048px", value: "2048" }
       ]
     },
-    width: createSliderField({
+    width: createResponsiveSliderField({
       label: "Width",
       min: 1,
       max: 100,
       step: 1,
-      unit: "%"
+      unit: "%",
+      fallback: 100
     }),
-    height: createSliderField({
+    height: createResponsiveSliderField({
       label: "Height",
       min: 0,
       max: 2e3,
       step: 5,
       unit: "px",
+      fallback: 0,
       description: "0 = auto (original aspect ratio)"
     }),
     align: {
@@ -9594,6 +9659,7 @@ var Image2 = {
     borderRadius: 0
   },
   render: ({
+    id,
     src = "",
     alt = "",
     caption = "",
@@ -9633,41 +9699,96 @@ var Image2 = {
       center: "mx-auto",
       right: "ml-auto"
     };
+    const widthResolved = readResponsiveNumber(width, 100);
+    const heightResolved = readResponsiveNumber(height, 0);
+    const radiusResolved = readResponsiveNumber(borderRadius, 0);
+    const responsiveWidth = isResponsiveObject(width);
+    const responsiveHeight = isResponsiveObject(height) && Math.max(heightResolved.mobile, heightResolved.tablet, heightResolved.desktop) > 0;
+    const responsiveRadius = isResponsiveObject(borderRadius) && Math.max(radiusResolved.mobile, radiusResolved.tablet, radiusResolved.desktop) > 0;
+    const baseClass = toInstanceClass(
+      "alskar-img",
+      id,
+      JSON.stringify({ widthResolved, heightResolved, radiusResolved })
+    );
+    const figureClass = `${baseClass}-fig`;
+    const imgClass = `${baseClass}-el`;
+    const imgDeclarations = [
+      ...responsiveHeight ? [
+        {
+          property: "height",
+          values: heightResolved,
+          format: (v) => {
+            const h = clampCssNumber(v, 0, 2e3);
+            return h > 0 ? `${h}px` : "auto";
+          }
+        },
+        {
+          property: "object-fit",
+          values: heightResolved,
+          format: (v) => clampCssNumber(v, 0, 2e3) > 0 ? "cover" : "initial"
+        }
+      ] : [],
+      ...responsiveRadius ? [
+        {
+          property: "border-radius",
+          values: radiusResolved,
+          format: (v) => `${clampCssNumber(v, 0, 64)}px`
+        }
+      ] : []
+    ];
+    const responsiveCss = [
+      responsiveWidth ? buildResponsiveBlockCss(figureClass, [
+        {
+          property: "width",
+          values: widthResolved,
+          format: (v) => `${clampCssNumber(v, 1, 100)}%`
+        }
+      ]) : "",
+      imgDeclarations.length ? buildResponsiveBlockCss(imgClass, imgDeclarations) : ""
+    ].filter(Boolean).join("\n");
     const imgStyle = {
       // Resolution caps the rendered size; the browser downscales if the
       // original is larger. Layout width (%) still applies on top of it.
       ...resolution !== "auto" ? { maxWidth: `${resolution}px` } : {},
-      ...height > 0 ? { height: `${height}px`, objectFit: "cover" } : { height: "auto" },
+      ...!responsiveHeight ? heightResolved.desktop > 0 ? { height: `${clampCssNumber(heightResolved.desktop, 0, 2e3)}px`, objectFit: "cover" } : { height: "auto" } : {},
       ...opacity !== 100 ? { opacity: opacity / 100 } : {},
-      ...borderRadius > 0 ? { borderRadius: `${borderRadius}px` } : {},
+      ...!responsiveRadius && radiusResolved.desktop > 0 ? { borderRadius: `${clampCssNumber(radiusResolved.desktop, 0, 64)}px` } : {},
       ...borderColor && hasBorder ? { borderColor } : void 0
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
-      "figure",
-      {
-        className: cn("min-w-0 max-w-full py-2", alignClasses2[align] || "mx-auto"),
-        style: { width: `${Math.min(Math.max(width, 1), 100)}%` },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "overflow-hidden", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-            "img",
-            {
-              src: safeSrc,
-              alt,
-              loading: "lazy",
-              className: cn(
-                "block w-full",
-                imgAlignClasses[align] ?? "",
-                hasBorder && (borderWidthClasses[borderWidth] || "border"),
-                hasBorder && (borderStyleClasses[borderStyle] || "border-solid"),
-                !borderColor && hasBorder && "border-border"
-              ),
-              style: imgStyle
-            }
-          ) }),
-          caption && (typeof caption !== "string" || caption.trim().length > 0) && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("figcaption", { className: "mx-auto mt-2 w-11/12 max-w-2xl text-center text-xs text-muted-foreground", children: caption })
-        ]
-      }
-    );
+    return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(import_jsx_runtime26.Fragment, { children: [
+      responsiveCss && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("style", { children: responsiveCss }),
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
+        "figure",
+        {
+          className: cn(
+            "min-w-0 max-w-full py-2",
+            alignClasses2[align] || "mx-auto",
+            responsiveWidth && figureClass
+          ),
+          style: responsiveWidth ? void 0 : { width: `${clampCssNumber(widthResolved.desktop, 1, 100)}%` },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "overflow-hidden", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+              "img",
+              {
+                src: safeSrc,
+                alt,
+                loading: "lazy",
+                className: cn(
+                  "block w-full",
+                  imgAlignClasses[align] ?? "",
+                  hasBorder && (borderWidthClasses[borderWidth] || "border"),
+                  hasBorder && (borderStyleClasses[borderStyle] || "border-solid"),
+                  !borderColor && hasBorder && "border-border",
+                  imgDeclarations.length > 0 && imgClass
+                ),
+                style: imgStyle
+              }
+            ) }),
+            caption && (typeof caption !== "string" || caption.trim().length > 0) && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("figcaption", { className: "mx-auto mt-2 w-11/12 max-w-2xl text-center text-xs text-muted-foreground", children: caption })
+          ]
+        }
+      )
+    ] });
   }
 };
 
@@ -9979,8 +10100,132 @@ var Video2 = {
 };
 
 // src/components/button.tsx
+var import_core16 = require("@puckeditor/core");
+
+// src/fields/responsive-select-field.tsx
+var import_react6 = require("react");
 var import_core15 = require("@puckeditor/core");
 var import_jsx_runtime28 = require("react/jsx-runtime");
+var DEVICE_ORDER2 = [
+  { key: "desktop", label: "Desktop", icon: Monitor },
+  { key: "tablet", label: "Tablet", icon: Tablet },
+  { key: "mobile", label: "Mobile", icon: Smartphone }
+];
+function DeviceSwitch2({
+  device,
+  onSelect,
+  explicit
+}) {
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "flex items-center gap-0.5", role: "group", "aria-label": "Target device", children: DEVICE_ORDER2.map(({ key, label, icon: Icon3 }) => {
+    const isActive = key === device;
+    return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+      "button",
+      {
+        type: "button",
+        title: `${label}${explicit[key] ? "" : " (inherits)"}`,
+        "aria-label": `Edit ${label} value`,
+        "aria-pressed": isActive,
+        onClick: () => onSelect(key),
+        className: cn(
+          "inline-flex size-6 items-center justify-center rounded-md transition-colors cursor-pointer",
+          isActive ? "bg-lime-500/15 text-lime-600 dark:text-lime-400" : explicit[key] ? "text-foreground/70 hover:bg-muted hover:text-foreground" : "text-muted-foreground/50 hover:bg-muted hover:text-foreground"
+        ),
+        children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Icon3, { size: 13, "aria-hidden": "true" })
+      },
+      key
+    );
+  }) });
+}
+function ResponsiveSelectFieldRender({
+  value,
+  onChange,
+  label = "Value",
+  options,
+  fallback = "",
+  description
+}) {
+  const [device, setDevice] = (0, import_react6.useState)("desktop");
+  const resolved = readResponsiveSelect(value, fallback);
+  const current = resolved[device];
+  const isExplicit = resolved.explicit[device];
+  const inheritsFrom = isExplicit ? null : device === "mobile" ? resolved.explicit.tablet ? "tablet" : "desktop" : device === "tablet" ? "desktop" : null;
+  const deviceLabel = (key) => DEVICE_ORDER2.find((d) => d.key === key)?.label ?? key;
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+    import_core15.FieldLabel,
+    {
+      label,
+      endIcon: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(DeviceSwitch2, { device, onSelect: setDevice, explicit: resolved.explicit }),
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex items-center gap-2 pt-1", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+            "select",
+            {
+              value: current,
+              "aria-label": `${label} (${deviceLabel(device)})`,
+              onChange: (e) => onChange(setResponsiveSelectDevice(value, device, e.target.value)),
+              className: cn(
+                "h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground",
+                "cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                !isExplicit && "text-muted-foreground"
+              ),
+              children: options.map((option) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("option", { value: option.value, children: option.label }, option.value))
+            }
+          ),
+          isExplicit && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+            "button",
+            {
+              type: "button",
+              title: `Reset ${deviceLabel(device)} value so it inherits`,
+              "aria-label": `Reset ${deviceLabel(device)} value`,
+              onClick: () => onChange(setResponsiveSelectDevice(value, device, "")),
+              className: "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer",
+              children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(RotateCcw, { size: 12, "aria-hidden": "true" })
+            }
+          )
+        ] }),
+        inheritsFrom && /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("p", { className: "mt-1 text-[10px] text-muted-foreground/75 leading-tight", children: [
+          "Inherits the ",
+          deviceLabel(inheritsFrom),
+          " value"
+        ] }),
+        description && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "mt-1 text-[10px] text-muted-foreground/75 leading-tight", children: description })
+      ]
+    }
+  );
+}
+function createResponsiveSelectField(options) {
+  const { label = "Value", options: selectOptions, fallback, description } = options;
+  return {
+    type: "custom",
+    label,
+    render: ({ value, onChange }) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+      ResponsiveSelectFieldRender,
+      {
+        value,
+        onChange,
+        label,
+        options: selectOptions,
+        fallback,
+        description
+      }
+    )
+  };
+}
+
+// src/components/button.tsx
+var import_jsx_runtime29 = require("react/jsx-runtime");
+var BUTTON_SIZE_MD_CLASS = {
+  sm: "md:h-8 md:px-3 md:text-xs",
+  default: "md:h-9 md:px-4 md:text-sm",
+  lg: "md:h-11 md:px-6 md:text-base",
+  xl: "md:h-14 md:px-8 md:text-lg"
+};
+var BUTTON_SIZE_XL_CLASS = {
+  sm: "xl:h-8 xl:px-3 xl:text-xs",
+  default: "xl:h-9 xl:px-4 xl:text-sm",
+  lg: "xl:h-11 xl:px-6 xl:text-base",
+  xl: "xl:h-14 xl:px-8 xl:text-lg"
+};
 var Button2 = {
   label: "Button",
   fields: {
@@ -10015,16 +10260,16 @@ var Button2 = {
         { label: "Link", value: "link" }
       ]
     },
-    size: {
-      type: "select",
+    size: createResponsiveSelectField({
       label: "Button Size",
+      fallback: "default",
       options: [
         { label: "Small", value: "sm" },
         { label: "Standard (Default)", value: "default" },
         { label: "Large", value: "lg" },
         { label: "Extra Large", value: "xl" }
       ]
-    },
+    }),
     typography: createTypographyField({
       label: "Typography"
     }),
@@ -10045,37 +10290,41 @@ var Button2 = {
         { label: "Double", value: "double" }
       ]
     },
-    borderWidthPx: createSliderField({
+    borderWidthPx: createResponsiveSliderField({
       label: "Border Width",
       min: 0,
       max: 12,
       step: 1,
-      unit: "px"
+      unit: "px",
+      fallback: 1
     }),
     borderColor: createColorPickerField({
       label: "Border Color"
     }),
-    borderRadiusPx: createSliderField({
+    borderRadiusPx: createResponsiveSliderField({
       label: "Corner Radius",
       min: 0,
       max: 64,
       step: 1,
-      unit: "px"
+      unit: "px",
+      fallback: 0
     }),
-    paddingXPx: createSliderField({
+    paddingXPx: createResponsiveSliderField({
       label: "Padding Horizontal",
       min: 0,
       max: 96,
       step: 2,
       unit: "px",
+      fallback: 0,
       description: "0 = follow size preset"
     }),
-    paddingYPx: createSliderField({
+    paddingYPx: createResponsiveSliderField({
       label: "Padding Vertical",
       min: 0,
       max: 48,
       step: 2,
       unit: "px",
+      fallback: 0,
       description: "0 = follow size preset"
     }),
     align: {
@@ -10099,19 +10348,19 @@ var Button2 = {
       ]
     }
   },
-  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_jsx_runtime28.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_core15.FieldTab, { label: "Content", children: [
+  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_core16.FieldTab, { label: "Content", children: [
       fields.label,
       fields.href,
       fields.targetBlank
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_core15.FieldTab, { label: "Style", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_core16.FieldTab, { label: "Style", children: [
       fields.variant,
       fields.size,
       fields.typography,
       fields.customColor,
       fields.textColor,
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "border-t border-border pt-2", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "border-t border-border pt-2", children: [
         fields.borderStyle,
         fields.borderWidthPx,
         fields.borderColor,
@@ -10120,7 +10369,7 @@ var Button2 = {
         fields.paddingYPx
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_core15.FieldTab, { label: "Advanced", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_core16.FieldTab, { label: "Advanced", children: [
       fields.align,
       fields.paddingY
     ] })
@@ -10141,6 +10390,7 @@ var Button2 = {
     paddingYPx: 0
   },
   render: ({
+    id,
     label = "Click Here",
     href = "#",
     targetBlank = false,
@@ -10173,56 +10423,152 @@ var Button2 = {
       lg: "py-8",
       xl: "py-8"
     };
-    const customStyle = {
-      ...customColor ? { backgroundColor: customColor } : {},
-      ...textColor ? { color: textColor } : {}
-    };
-    if (borderStyle !== "none" && borderWidthPx > 0) {
-      customStyle.borderWidth = `${Math.max(0, Math.min(12, borderWidthPx))}px`;
-      customStyle.borderStyle = borderStyle;
-      if (borderColor) customStyle.borderColor = borderColor;
-    }
-    if (borderRadiusPx > 0) {
-      customStyle.borderRadius = `${Math.max(0, Math.min(999, borderRadiusPx))}px`;
-    }
-    if (paddingXPx > 0) customStyle.paddingLeft = customStyle.paddingRight = `${Math.min(96, paddingXPx)}px`;
-    if (paddingYPx > 0) customStyle.paddingTop = customStyle.paddingBottom = `${Math.min(48, paddingYPx)}px`;
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
-      "div",
-      {
-        className: cn(
-          "w-full flex",
-          alignClasses2[align] || "justify-start",
-          paddingClasses6[paddingY] || "py-2"
-        ),
-        children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
-          Button,
-          {
-            variant,
-            size,
-            asChild: true,
-            style: customStyle,
-            className: cn(isFull && "w-full", typographyClassNames(typography)),
-            children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
-              "a",
-              {
-                href: safeHref,
-                target: targetBlank ? "_blank" : void 0,
-                rel: targetBlank ? "noreferrer noopener" : void 0,
-                children: label
-              }
-            )
-          }
-        )
-      }
+    const resolvedSize = readResponsiveSelect(size, "default");
+    const isResponsiveSize = isResponsiveSelectObject(size);
+    const sizeClasses = isResponsiveSize ? cn(
+      resolvedSize.tablet !== resolvedSize.mobile && BUTTON_SIZE_MD_CLASS[resolvedSize.tablet],
+      resolvedSize.desktop !== resolvedSize.tablet && BUTTON_SIZE_XL_CLASS[resolvedSize.desktop]
+    ) : "";
+    const borderWidthResolved = readResponsiveNumber(borderWidthPx, 1);
+    const borderRadiusResolved = readResponsiveNumber(borderRadiusPx, 0);
+    const paddingXResolved = readResponsiveNumber(paddingXPx, 0);
+    const paddingYResolved = readResponsiveNumber(paddingYPx, 0);
+    const hasBorder = borderStyle !== "none" && Math.max(borderWidthResolved.mobile, borderWidthResolved.tablet, borderWidthResolved.desktop) > 0;
+    const responsiveBorderWidth = hasBorder && isResponsiveObject(borderWidthPx);
+    const responsiveRadius = isResponsiveObject(borderRadiusPx) && Math.max(borderRadiusResolved.mobile, borderRadiusResolved.tablet, borderRadiusResolved.desktop) > 0;
+    const responsivePaddingX = isResponsiveObject(paddingXPx) && Math.max(paddingXResolved.mobile, paddingXResolved.tablet, paddingXResolved.desktop) > 0;
+    const responsivePaddingY = isResponsiveObject(paddingYPx) && Math.max(paddingYResolved.mobile, paddingYResolved.tablet, paddingYResolved.desktop) > 0;
+    const instanceClass = toInstanceClass(
+      "alskar-btn",
+      id,
+      JSON.stringify({ borderWidthResolved, borderRadiusResolved, paddingXResolved, paddingYResolved })
     );
+    const blockDeclarations = [
+      ...responsiveBorderWidth ? [
+        {
+          property: "border-width",
+          values: borderWidthResolved,
+          format: (v) => `${clampCssNumber(v, 0, 12)}px`
+        }
+      ] : [],
+      ...responsiveRadius ? [
+        {
+          property: "border-radius",
+          values: borderRadiusResolved,
+          format: (v) => `${clampCssNumber(v, 0, 999)}px`
+        }
+      ] : []
+    ];
+    const optionalDeclarations = [
+      ...responsivePaddingX ? [
+        { property: "padding-left", values: paddingXResolved, min: 0, max: 96 },
+        { property: "padding-right", values: paddingXResolved, min: 0, max: 96 }
+      ] : [],
+      ...responsivePaddingY ? [
+        { property: "padding-top", values: paddingYResolved, min: 0, max: 48 },
+        { property: "padding-bottom", values: paddingYResolved, min: 0, max: 48 }
+      ] : []
+    ];
+    const responsiveCss = [
+      blockDeclarations.length ? buildResponsiveBlockCss(instanceClass, blockDeclarations) : "",
+      optionalDeclarations.length ? buildResponsiveOptionalBlockCss(instanceClass, optionalDeclarations) : ""
+    ].filter(Boolean).join("\n");
+    const customStyle = {
+      ...customColor ? { backgroundColor: safeColorOr(customColor, "transparent") } : {},
+      ...textColor ? { color: safeColorOr(textColor, "inherit") } : {}
+    };
+    if (hasBorder) {
+      if (!responsiveBorderWidth) {
+        customStyle.borderWidth = `${clampCssNumber(borderWidthResolved.desktop, 0, 12)}px`;
+      }
+      customStyle.borderStyle = borderStyle;
+      if (borderColor) customStyle.borderColor = safeColorOr(borderColor, "currentColor");
+    }
+    if (!responsiveRadius && borderRadiusResolved.desktop > 0) {
+      customStyle.borderRadius = `${clampCssNumber(borderRadiusResolved.desktop, 0, 999)}px`;
+    }
+    if (!responsivePaddingX && paddingXResolved.desktop > 0) {
+      const px = clampCssNumber(paddingXResolved.desktop, 0, 96);
+      customStyle.paddingLeft = customStyle.paddingRight = `${px}px`;
+    }
+    if (!responsivePaddingY && paddingYResolved.desktop > 0) {
+      const py = clampCssNumber(paddingYResolved.desktop, 0, 48);
+      customStyle.paddingTop = customStyle.paddingBottom = `${py}px`;
+    }
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
+      responsiveCss && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("style", { children: responsiveCss }),
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+        "div",
+        {
+          className: cn(
+            "w-full flex",
+            alignClasses2[align] || "justify-start",
+            paddingClasses6[paddingY] || "py-2"
+          ),
+          children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+            Button,
+            {
+              variant,
+              size: isResponsiveSize ? resolvedSize.mobile : resolvedSize.desktop,
+              asChild: true,
+              style: customStyle,
+              className: cn(
+                sizeClasses,
+                isFull && "w-full",
+                typographyClassNames(typography),
+                responsiveCss && instanceClass
+              ),
+              children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+                "a",
+                {
+                  href: safeHref,
+                  target: targetBlank ? "_blank" : void 0,
+                  rel: targetBlank ? "noreferrer noopener" : void 0,
+                  children: label
+                }
+              )
+            }
+          )
+        }
+      )
+    ] });
   }
 };
 var ButtonBlock = Button2;
 
 // src/components/badge.tsx
-var import_core16 = require("@puckeditor/core");
-var import_jsx_runtime29 = require("react/jsx-runtime");
+var import_core17 = require("@puckeditor/core");
+var import_jsx_runtime30 = require("react/jsx-runtime");
+var BADGE_SIZE_BASE = {
+  sm: "px-2 py-0.5 text-xs",
+  default: "px-3 py-1 text-sm",
+  lg: "px-4 py-1.5 text-base"
+};
+var BADGE_SIZE_MD = {
+  sm: "md:px-2 md:py-0.5 md:text-xs",
+  default: "md:px-3 md:py-1 md:text-sm",
+  lg: "md:px-4 md:py-1.5 md:text-base"
+};
+var BADGE_SIZE_XL = {
+  sm: "xl:px-2 xl:py-0.5 xl:text-xs",
+  default: "xl:px-3 xl:py-1 xl:text-sm",
+  lg: "xl:px-4 xl:py-1.5 xl:text-base"
+};
+var DOT_SIZE_BASE = {
+  sm: "size-1.5",
+  default: "size-2",
+  lg: "size-2.5"
+};
+var DOT_SIZE_MD = {
+  sm: "md:size-1.5",
+  default: "md:size-2",
+  lg: "md:size-2.5"
+};
+var DOT_SIZE_XL = {
+  sm: "xl:size-1.5",
+  default: "xl:size-2",
+  lg: "xl:size-2.5"
+};
 var Badge = {
   label: "Badge",
   fields: {
@@ -10272,15 +10618,15 @@ var Badge = {
     textColor: createColorPickerField({
       label: "Custom Text Color"
     }),
-    size: {
-      type: "select",
+    size: createResponsiveSelectField({
       label: "Size",
+      fallback: "default",
       options: [
         { label: "Small", value: "sm" },
         { label: "Standard (Default)", value: "default" },
         { label: "Large", value: "lg" }
       ]
-    },
+    }),
     typography: createTypographyField({
       label: "Typography"
     }),
@@ -10295,38 +10641,42 @@ var Badge = {
         { label: "Double", value: "double" }
       ]
     },
-    borderWidthPx: createSliderField({
+    borderWidthPx: createResponsiveSliderField({
       label: "Border Width",
       min: 0,
       max: 12,
       step: 1,
-      unit: "px"
+      unit: "px",
+      fallback: 1
     }),
     borderColor: createColorPickerField({
       label: "Border Color"
     }),
-    borderRadiusPx: createSliderField({
+    borderRadiusPx: createResponsiveSliderField({
       label: "Corner Radius",
       min: 0,
       max: 64,
       step: 1,
       unit: "px",
+      fallback: 0,
       description: "0 = pill (fully rounded)"
     }),
-    paddingXPx: createSliderField({
+    paddingXPx: createResponsiveSliderField({
       label: "Padding Horizontal",
       min: 0,
       max: 48,
       step: 2,
       unit: "px",
+      fallback: 0,
       description: "0 = follow size preset"
     }),
-    paddingYPx: createSliderField({
+    paddingYPx: createResponsiveSliderField({
       label: "Padding Vertical",
       min: 0,
       max: 24,
       step: 2,
       unit: "px",
+      fallback: 0,
       description: "0 = follow size preset"
     }),
     align: {
@@ -10349,20 +10699,20 @@ var Badge = {
       ]
     }
   },
-  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_core16.FieldTab, { label: "Content", children: [
+  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_core17.FieldTab, { label: "Content", children: [
       fields.label,
       fields.href,
       fields.targetBlank,
       fields.dot
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_core16.FieldTab, { label: "Style", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_core17.FieldTab, { label: "Style", children: [
       fields.variant,
       fields.size,
       fields.typography,
       fields.customColor,
       fields.textColor,
-      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "border-t border-border pt-2", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "border-t border-border pt-2", children: [
         fields.borderStyle,
         fields.borderWidthPx,
         fields.borderColor,
@@ -10371,7 +10721,7 @@ var Badge = {
         fields.paddingYPx
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_core16.FieldTab, { label: "Advanced", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_core17.FieldTab, { label: "Advanced", children: [
       fields.align,
       fields.paddingY
     ] })
@@ -10393,6 +10743,7 @@ var Badge = {
     paddingYPx: 0
   },
   render: ({
+    id,
     label = "New",
     href = "",
     targetBlank = false,
@@ -10431,35 +10782,88 @@ var Badge = {
       destructive: "bg-destructive text-white",
       custom: "text-foreground"
     };
-    const sizeClasses = {
-      sm: "px-2 py-0.5 text-xs",
-      default: "px-3 py-1 text-sm",
-      lg: "px-4 py-1.5 text-base"
-    };
-    const dotSizeClasses = {
-      sm: "size-1.5",
-      default: "size-2",
-      lg: "size-2.5"
-    };
+    const resolvedSize = readResponsiveSelect(size, "default");
+    const isResponsiveSize = isResponsiveSelectObject(size);
+    const sizeClass = isResponsiveSize ? cn(
+      BADGE_SIZE_BASE[resolvedSize.mobile],
+      resolvedSize.tablet !== resolvedSize.mobile && BADGE_SIZE_MD[resolvedSize.tablet],
+      resolvedSize.desktop !== resolvedSize.tablet && BADGE_SIZE_XL[resolvedSize.desktop]
+    ) : BADGE_SIZE_BASE[resolvedSize.desktop] || "px-3 py-1 text-sm";
+    const dotSize = isResponsiveSize ? cn(
+      DOT_SIZE_BASE[resolvedSize.mobile],
+      resolvedSize.tablet !== resolvedSize.mobile && DOT_SIZE_MD[resolvedSize.tablet],
+      resolvedSize.desktop !== resolvedSize.tablet && DOT_SIZE_XL[resolvedSize.desktop]
+    ) : DOT_SIZE_BASE[resolvedSize.desktop] || "size-2";
+    const borderWidthResolved = readResponsiveNumber(borderWidthPx, 1);
+    const borderRadiusResolved = readResponsiveNumber(borderRadiusPx, 0);
+    const paddingXResolved = readResponsiveNumber(paddingXPx, 0);
+    const paddingYResolved = readResponsiveNumber(paddingYPx, 0);
+    const hasBorder = borderStyle !== "none" && Math.max(borderWidthResolved.mobile, borderWidthResolved.tablet, borderWidthResolved.desktop) > 0;
+    const responsiveBorderWidth = hasBorder && isResponsiveObject(borderWidthPx);
+    const responsiveRadius = isResponsiveObject(borderRadiusPx) && Math.max(borderRadiusResolved.mobile, borderRadiusResolved.tablet, borderRadiusResolved.desktop) > 0;
+    const responsivePaddingX = isResponsiveObject(paddingXPx) && Math.max(paddingXResolved.mobile, paddingXResolved.tablet, paddingXResolved.desktop) > 0;
+    const responsivePaddingY = isResponsiveObject(paddingYPx) && Math.max(paddingYResolved.mobile, paddingYResolved.tablet, paddingYResolved.desktop) > 0;
+    const instanceClass = toInstanceClass(
+      "alskar-badge",
+      id,
+      JSON.stringify({ borderWidthResolved, borderRadiusResolved, paddingXResolved, paddingYResolved })
+    );
+    const blockDeclarations = [
+      ...responsiveBorderWidth ? [
+        {
+          property: "border-width",
+          values: borderWidthResolved,
+          format: (v) => `${clampCssNumber(v, 0, 12)}px`
+        }
+      ] : [],
+      ...responsiveRadius ? [
+        {
+          property: "border-radius",
+          values: borderRadiusResolved,
+          format: (v) => `${clampCssNumber(v, 0, 999)}px`
+        }
+      ] : []
+    ];
+    const optionalDeclarations = [
+      ...responsivePaddingX ? [
+        { property: "padding-left", values: paddingXResolved, min: 0, max: 48 },
+        { property: "padding-right", values: paddingXResolved, min: 0, max: 48 }
+      ] : [],
+      ...responsivePaddingY ? [
+        { property: "padding-top", values: paddingYResolved, min: 0, max: 24 },
+        { property: "padding-bottom", values: paddingYResolved, min: 0, max: 24 }
+      ] : []
+    ];
+    const responsiveCss = [
+      blockDeclarations.length ? buildResponsiveBlockCss(instanceClass, blockDeclarations) : "",
+      optionalDeclarations.length ? buildResponsiveOptionalBlockCss(instanceClass, optionalDeclarations) : ""
+    ].filter(Boolean).join("\n");
     const customStyle = {};
     if (variant === "custom") {
       if (customColor) customStyle.backgroundColor = safeColorOr(customColor, "transparent");
       if (textColor) customStyle.color = safeColorOr(textColor, "inherit");
     }
-    if (borderStyle !== "none" && borderWidthPx > 0) {
-      customStyle.borderWidth = `${Math.max(0, Math.min(12, borderWidthPx))}px`;
+    if (hasBorder) {
+      if (!responsiveBorderWidth) {
+        customStyle.borderWidth = `${clampCssNumber(borderWidthResolved.desktop, 0, 12)}px`;
+      }
       customStyle.borderStyle = borderStyle;
       if (borderColor) customStyle.borderColor = safeColorOr(borderColor, "currentColor");
     }
-    if (borderRadiusPx > 0) {
-      customStyle.borderRadius = `${Math.max(0, Math.min(999, borderRadiusPx))}px`;
+    if (!responsiveRadius && borderRadiusResolved.desktop > 0) {
+      customStyle.borderRadius = `${clampCssNumber(borderRadiusResolved.desktop, 0, 999)}px`;
     }
-    if (paddingXPx > 0) customStyle.paddingLeft = customStyle.paddingRight = `${Math.min(48, paddingXPx)}px`;
-    if (paddingYPx > 0) customStyle.paddingTop = customStyle.paddingBottom = `${Math.min(24, paddingYPx)}px`;
-    const dotSize = dotSizeClasses[size] || "size-2";
+    if (!responsivePaddingX && paddingXResolved.desktop > 0) {
+      const px = clampCssNumber(paddingXResolved.desktop, 0, 48);
+      customStyle.paddingLeft = customStyle.paddingRight = `${px}px`;
+    }
+    if (!responsivePaddingY && paddingYResolved.desktop > 0) {
+      const py = clampCssNumber(paddingYResolved.desktop, 0, 24);
+      customStyle.paddingTop = customStyle.paddingBottom = `${py}px`;
+    }
     const renderDot = () => {
       if (dot === "solid") {
-        return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
           "span",
           {
             "aria-hidden": "true",
@@ -10468,52 +10872,56 @@ var Badge = {
         );
       }
       if (dot === "pulse") {
-        return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { "aria-hidden": "true", className: cn("relative flex shrink-0", dotSize), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75" }),
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: cn("relative inline-flex rounded-full bg-current", dotSize) })
+        return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { "aria-hidden": "true", className: cn("relative flex shrink-0", dotSize), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: cn("relative inline-flex rounded-full bg-current", dotSize) })
         ] });
       }
       return null;
     };
     const badgeClasses = cn(
-      "inline-flex max-w-full items-center gap-1.5 whitespace-nowrap whitespace-nowrap rounded-full font-medium",
+      "inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full font-medium",
       variantClasses[variant] || "bg-primary text-primary-foreground",
-      sizeClasses[size] || "px-3 py-1 text-sm",
-      typographyClassNames(typography)
+      sizeClass,
+      typographyClassNames(typography),
+      responsiveCss && instanceClass
     );
-    const badge = /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { className: badgeClasses, style: customStyle, children: [
+    const badge = /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: badgeClasses, style: customStyle, children: [
       renderDot(),
       label
     ] });
-    return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-      "div",
-      {
-        className: cn(
-          "flex w-full ",
-          alignClasses2[align] || "justify-start",
-          paddingClasses6[paddingY] || "py-0"
-        ),
-        children: safeHref ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-          "a",
-          {
-            href: safeHref,
-            target: targetBlank ? "_blank" : void 0,
-            rel: targetBlank ? "noreferrer noopener" : void 0,
-            children: badge
-          }
-        ) : badge
-      }
-    );
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
+      responsiveCss && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("style", { children: responsiveCss }),
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+        "div",
+        {
+          className: cn(
+            "flex w-full",
+            alignClasses2[align] || "justify-start",
+            paddingClasses6[paddingY] || "py-0"
+          ),
+          children: safeHref ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+            "a",
+            {
+              href: safeHref,
+              target: targetBlank ? "_blank" : void 0,
+              rel: targetBlank ? "noreferrer noopener" : void 0,
+              children: badge
+            }
+          ) : badge
+        }
+      )
+    ] });
   }
 };
 
 // src/components/icon.tsx
-var import_core18 = require("@puckeditor/core");
+var import_core19 = require("@puckeditor/core");
 
 // src/fields/icon-picker-field.tsx
-var import_react6 = require("react");
-var import_core17 = require("@puckeditor/core");
-var import_jsx_runtime30 = require("react/jsx-runtime");
+var import_react7 = require("react");
+var import_core18 = require("@puckeditor/core");
+var import_jsx_runtime31 = require("react/jsx-runtime");
 var ICON_OPTIONS = [
   { value: "Sparkles", label: "Sparkles", icon: Sparkles },
   { value: "Star", label: "Star", icon: Star },
@@ -10662,19 +11070,19 @@ function IconPickerFieldRender({
   onChange,
   label = "Icon"
 }) {
-  const [query, setQuery] = (0, import_react6.useState)("");
+  const [query, setQuery] = (0, import_react7.useState)("");
   const current = resolveIconOption(value);
-  const filtered = (0, import_react6.useMemo)(() => {
+  const filtered = (0, import_react7.useMemo)(() => {
     const q = query.trim().toLowerCase();
     if (!q) return ICON_OPTIONS;
     return ICON_OPTIONS.filter(
       (option) => option.value.toLowerCase().includes(q) || option.label.toLowerCase().includes(q)
     );
   }, [query]);
-  return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_core17.FieldLabel, { label, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex items-center gap-2 pt-1", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40 text-foreground", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(current.icon, { size: 16, strokeWidth: 2, "aria-hidden": "true" }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_core18.FieldLabel, { label, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "flex items-center gap-2 pt-1", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40 text-foreground", children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(current.icon, { size: 16, strokeWidth: 2, "aria-hidden": "true" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
         Input,
         {
           type: "search",
@@ -10686,7 +11094,7 @@ function IconPickerFieldRender({
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
       "div",
       {
         role: "listbox",
@@ -10695,7 +11103,7 @@ function IconPickerFieldRender({
         children: [
           filtered.map((option) => {
             const isActive = option.value === current.value;
-            return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
               "button",
               {
                 type: "button",
@@ -10707,12 +11115,12 @@ function IconPickerFieldRender({
                   "flex h-7 w-full items-center justify-center rounded transition-colors",
                   isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 ),
-                children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(option.icon, { size: 15, strokeWidth: isActive ? 2.5 : 2, "aria-hidden": "true" })
+                children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(option.icon, { size: 15, strokeWidth: isActive ? 2.5 : 2, "aria-hidden": "true" })
               },
               option.value
             );
           }),
-          filtered.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("p", { className: "col-span-9 py-3 text-center text-[10px] text-muted-foreground", children: [
+          filtered.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("p", { className: "col-span-9 py-3 text-center text-[10px] text-muted-foreground", children: [
             "No icons match \u201C",
             query,
             "\u201D"
@@ -10726,12 +11134,12 @@ function createIconPickerField(options = {}) {
   return {
     type: "custom",
     label: options.label || "Icon",
-    render: ({ value, onChange }) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(IconPickerFieldRender, { value, onChange, label: options.label })
+    render: ({ value, onChange }) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(IconPickerFieldRender, { value, onChange, label: options.label })
   };
 }
 
 // src/components/icon.tsx
-var import_jsx_runtime31 = require("react/jsx-runtime");
+var import_jsx_runtime32 = require("react/jsx-runtime");
 var Icon2 = {
   label: "Icon",
   fields: {
@@ -10745,12 +11153,13 @@ var Icon2 = {
       label: "Icon Color",
       presets: TEXT_COLOR_PRESETS
     }),
-    sizePx: createSliderField({
+    sizePx: createResponsiveSliderField({
       label: "Icon Size",
       min: 16,
       max: 256,
       step: 2,
-      unit: "px"
+      unit: "px",
+      fallback: 24
     }),
     strokeWidth: createSliderField({
       label: "Stroke Width",
@@ -10761,19 +11170,21 @@ var Icon2 = {
     backgroundColor: createColorPickerField({
       label: "Background Color"
     }),
-    paddingPx: createSliderField({
+    paddingPx: createResponsiveSliderField({
       label: "Padding",
       min: 0,
       max: 64,
       step: 2,
-      unit: "px"
+      unit: "px",
+      fallback: 12
     }),
-    borderRadiusPx: createSliderField({
+    borderRadiusPx: createResponsiveSliderField({
       label: "Corner Radius",
       min: 0,
       max: 48,
       step: 1,
-      unit: "px"
+      unit: "px",
+      fallback: 8
     }),
     shadow: { type: "select", label: "Shadow", options: [
       { label: "None", value: "none" },
@@ -10801,28 +11212,28 @@ var Icon2 = {
       { label: "Large", value: "lg" }
     ] }
   },
-  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_jsx_runtime31.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_core18.FieldTab, { label: "Content", children: [
+  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_core19.FieldTab, { label: "Content", children: [
       fields.icon,
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_core18.FieldGroup, { label: "Link", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_core19.FieldGroup, { label: "Link", children: [
         fields.href,
         fields.targetBlank
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_core18.FieldTab, { label: "Style", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_core18.FieldGroup, { label: "Icon", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_core19.FieldTab, { label: "Style", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_core19.FieldGroup, { label: "Icon", children: [
         fields.iconColor,
         fields.sizePx,
         fields.strokeWidth
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_core18.FieldGroup, { label: "Background", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_core19.FieldGroup, { label: "Background", children: [
         fields.backgroundColor,
         fields.paddingPx,
         fields.borderRadiusPx,
         fields.shadow
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_core18.FieldTab, { label: "Advanced", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_core19.FieldTab, { label: "Advanced", children: [
       fields.align,
       fields.maxWidth,
       fields.paddingY
@@ -10844,6 +11255,7 @@ var Icon2 = {
     paddingY: "none"
   },
   render: ({
+    id,
     icon = "Sparkles",
     href = "",
     targetBlank = "same",
@@ -10884,66 +11296,126 @@ var Icon2 = {
       md: "shadow-md",
       lg: "shadow-lg"
     };
-    const badge = /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+    const sizeResolved = readResponsiveNumber(sizePx, 24);
+    const paddingResolved = readResponsiveNumber(paddingPx, 12);
+    const radiusResolved = readResponsiveNumber(borderRadiusPx, 8);
+    const responsiveSize = isResponsiveObject(sizePx);
+    const responsivePadding = isResponsiveObject(paddingPx);
+    const responsiveRadius = isResponsiveObject(borderRadiusPx);
+    const baseClass = toInstanceClass(
+      "alskar-icon",
+      id,
+      JSON.stringify({ sizeResolved, paddingResolved, radiusResolved })
+    );
+    const boxClass = `${baseClass}-box`;
+    const svgClass = `${baseClass}-svg`;
+    const boxDeclarations = [
+      ...responsivePadding ? [
+        {
+          property: "padding",
+          values: paddingResolved,
+          format: (v) => `${clampCssNumber(v, 0, 64)}px`
+        }
+      ] : [],
+      ...responsiveRadius ? [
+        {
+          property: "border-radius",
+          values: radiusResolved,
+          format: (v) => `${clampCssNumber(v, 0, 48)}px`
+        }
+      ] : []
+    ];
+    const svgDeclarations = responsiveSize ? [
+      {
+        property: "width",
+        values: sizeResolved,
+        format: (v) => `${clampCssNumber(v, 16, 256)}px`
+      },
+      {
+        property: "height",
+        values: sizeResolved,
+        format: (v) => `${clampCssNumber(v, 16, 256)}px`
+      }
+    ] : [];
+    const responsiveCss = [
+      boxDeclarations.length ? buildResponsiveBlockCss(boxClass, boxDeclarations) : "",
+      svgDeclarations.length ? buildResponsiveBlockCss(svgClass, svgDeclarations) : ""
+    ].filter(Boolean).join("\n");
+    const badge = /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
       "span",
       {
-        className: cn("inline-flex items-center justify-center", shadowClasses2[shadow]),
+        className: cn(
+          "inline-flex items-center justify-center",
+          shadowClasses2[shadow],
+          boxDeclarations.length > 0 && boxClass
+        ),
         style: {
           color: iconColor || void 0,
           backgroundColor: backgroundColor || void 0,
-          padding: paddingPx,
-          borderRadius: borderRadiusPx
+          ...responsivePadding ? {} : { padding: clampCssNumber(paddingResolved.desktop, 0, 64) },
+          ...responsiveRadius ? {} : { borderRadius: clampCssNumber(radiusResolved.desktop, 0, 48) }
         },
-        children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(LucideIcon, { size: sizePx, strokeWidth, "aria-hidden": "true" })
+        children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+          LucideIcon,
+          {
+            size: responsiveSize ? void 0 : clampCssNumber(sizeResolved.desktop, 16, 256),
+            className: responsiveSize ? svgClass : void 0,
+            strokeWidth,
+            "aria-hidden": "true"
+          }
+        )
       }
     );
     const safeHref = normalizeLinkHref(href);
-    return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: cn("w-full", spacingClasses[paddingY]), children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: cn("flex", maxWidthClasses6[maxWidth], alignClasses2[align]), children: safeHref ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
-      "a",
-      {
-        href: safeHref,
-        target: targetBlank === "blank" ? "_blank" : void 0,
-        rel: targetBlank === "blank" ? "noopener noreferrer" : void 0,
-        className: "inline-flex transition-transform hover:scale-105",
-        children: badge
-      }
-    ) : badge }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
+      responsiveCss && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("style", { children: responsiveCss }),
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: cn("w-full", spacingClasses[paddingY]), children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: cn("flex", maxWidthClasses6[maxWidth], alignClasses2[align]), children: safeHref ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        "a",
+        {
+          href: safeHref,
+          target: targetBlank === "blank" ? "_blank" : void 0,
+          rel: targetBlank === "blank" ? "noopener noreferrer" : void 0,
+          className: "inline-flex transition-transform hover:scale-105",
+          children: badge
+        }
+      ) : badge }) })
+    ] });
   }
 };
 
 // src/components/divider.tsx
-var import_react7 = require("react");
-var import_core19 = require("@puckeditor/core");
-var import_jsx_runtime32 = require("react/jsx-runtime");
+var import_react8 = require("react");
+var import_core20 = require("@puckeditor/core");
+var import_jsx_runtime33 = require("react/jsx-runtime");
 var CSS_LINE_STYLES = /* @__PURE__ */ new Set(["solid", "dashed", "dotted", "gradient"]);
 var PATTERN_TILES = {
   // Line
-  double: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("line", { x1: "0", y1: "4", x2: "24", y2: "4" }),
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("line", { x1: "0", y1: "9", x2: "24", y2: "9" })
+  double: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("line", { x1: "0", y1: "4", x2: "24", y2: "4" }),
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("line", { x1: "0", y1: "9", x2: "24", y2: "9" })
   ] }),
-  curly: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M0 6 c3 -6 6 -6 6 0 c0 6 3 6 3 0 c0 -6 3 -6 3 0 c0 6 3 6 3 0 c0 -6 3 -6 3 0 c0 6 3 6 3 0" }),
-  curved: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M0 10 Q12 -2 24 10" }),
-  slashes: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("line", { x1: "2", y1: "10", x2: "9", y2: "2" }),
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("line", { x1: "10", y1: "10", x2: "17", y2: "2" })
+  curly: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M0 6 c3 -6 6 -6 6 0 c0 6 3 6 3 0 c0 -6 3 -6 3 0 c0 6 3 6 3 0 c0 -6 3 -6 3 0 c0 6 3 6 3 0" }),
+  curved: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M0 10 Q12 -2 24 10" }),
+  slashes: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("line", { x1: "2", y1: "10", x2: "9", y2: "2" }),
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("line", { x1: "10", y1: "10", x2: "17", y2: "2" })
   ] }),
-  squared: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("rect", { x: "7", y: "2.5", width: "10", height: "7" }),
-  wavy: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M0 6 q6 -6 12 0 q6 6 12 0" }),
-  zigzag: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M0 10 L6 2 L12 10 L18 2 L24 10" }),
+  squared: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("rect", { x: "7", y: "2.5", width: "10", height: "7" }),
+  wavy: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M0 6 q6 -6 12 0 q6 6 12 0" }),
+  zigzag: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M0 10 L6 2 L12 10 L18 2 L24 10" }),
   // Pattern
-  multiple: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("line", { x1: "0", y1: "3.5", x2: "24", y2: "3.5" }),
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("line", { x1: "0", y1: "6.5", x2: "24", y2: "6.5" }),
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("line", { x1: "0", y1: "9.5", x2: "24", y2: "9.5" })
+  multiple: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("line", { x1: "0", y1: "3.5", x2: "24", y2: "3.5" }),
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("line", { x1: "0", y1: "6.5", x2: "24", y2: "6.5" }),
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("line", { x1: "0", y1: "9.5", x2: "24", y2: "9.5" })
   ] }),
-  arrows: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M0 6 H15 M11 2 L17 6 L11 10" }),
-  pluses: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M12 2 V10 M8 6 H16" }),
-  rhombus: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M12 2 L18 6 L12 10 L6 6 Z" }),
-  parallelogram: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M7 3 H21 L17 9 H3 Z" }),
-  rectangles: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("rect", { x: "6", y: "2.5", width: "12", height: "7" }),
+  arrows: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M0 6 H15 M11 2 L17 6 L11 10" }),
+  pluses: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M12 2 V10 M8 6 H16" }),
+  rhombus: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M12 2 L18 6 L12 10 L6 6 Z" }),
+  parallelogram: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M7 3 H21 L17 9 H3 Z" }),
+  rectangles: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("rect", { x: "6", y: "2.5", width: "12", height: "7" }),
   // Tribal
-  tribal: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("path", { d: "M0 6 H12 M8 2 L13 6 L8 10 M14 2 L19 6 L14 10 M20 6 H24" })
+  tribal: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M0 6 H12 M8 2 L13 6 L8 10 M14 2 L19 6 L14 10 M20 6 H24" })
 };
 function DividerPattern({
   style,
@@ -10951,16 +11423,16 @@ function DividerPattern({
   strokeWidth,
   className
 }) {
-  const patternId = `divider-${(0, import_react7.useId)().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const patternId = `divider-${(0, import_react8.useId)().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const tile = PATTERN_TILES[style] || PATTERN_TILES.wavy;
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
     "svg",
     {
       className: cn("block h-3 w-full", className),
       "aria-hidden": "true",
       role: "presentation",
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("pattern", { id: patternId, width: "24", height: "12", patternUnits: "userSpaceOnUse", children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("pattern", { id: patternId, width: "24", height: "12", patternUnits: "userSpaceOnUse", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           "g",
           {
             stroke: color,
@@ -10971,7 +11443,7 @@ function DividerPattern({
             children: tile
           }
         ) }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("rect", { width: "100%", height: "12", fill: `url(#${patternId})` })
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("rect", { width: "100%", height: "12", fill: `url(#${patternId})` })
       ]
     }
   );
@@ -11055,14 +11527,14 @@ var Divider = {
       label: "Line Color"
     })
   },
-  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(import_core19.FieldTab, { label: "Content", children: fields.label }),
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_core19.FieldTab, { label: "Style", children: [
+  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(import_core20.FieldTab, { label: "Content", children: fields.label }),
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_core20.FieldTab, { label: "Style", children: [
       fields.style,
       fields.thickness,
       fields.color
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_core19.FieldTab, { label: "Advanced", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_core20.FieldTab, { label: "Advanced", children: [
       fields.width,
       fields.align,
       fields.spacing
@@ -11123,7 +11595,7 @@ var Divider = {
     const isPattern = style in PATTERN_TILES;
     const renderLine = (withGrow) => {
       if (isCssStyle) {
-        return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           "div",
           {
             className: cn(
@@ -11137,7 +11609,7 @@ var Divider = {
         );
       }
       if (isPattern) {
-        return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: cn(withGrow && "grow"), children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: cn(withGrow && "grow"), children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           DividerPattern,
           {
             style,
@@ -11150,7 +11622,7 @@ var Divider = {
       return null;
     };
     const hasBadge = typeof label === "string" ? label.trim().length > 0 : Boolean(label);
-    return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: cn("w-full", spacingClasses[spacing] || "py-4"), children: hasBadge ? /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: cn("w-full", spacingClasses[spacing] || "py-4"), children: hasBadge ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
       "div",
       {
         className: cn(
@@ -11160,20 +11632,20 @@ var Divider = {
         ),
         children: [
           renderLine(true),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "shrink-0 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground select-none", children: label }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "shrink-0 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground select-none", children: label }),
           renderLine(true)
         ]
       }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: cn(widthClasses[width] || "w-full", alignClasses2[align] || "mx-auto"), children: renderLine(false) }) });
+    ) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: cn(widthClasses[width] || "w-full", alignClasses2[align] || "mx-auto"), children: renderLine(false) }) });
   }
 };
 
 // src/components/google-maps.tsx
-var import_core21 = require("@puckeditor/core");
+var import_core22 = require("@puckeditor/core");
 
 // src/fields/maps-location-field.tsx
-var import_core20 = require("@puckeditor/core");
-var import_jsx_runtime33 = require("react/jsx-runtime");
+var import_core21 = require("@puckeditor/core");
+var import_jsx_runtime34 = require("react/jsx-runtime");
 var COORDS_PAIR = /^\s*(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/;
 var AT_COORDS = /\/@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)(?:,(\d+)[zZ])?/;
 var DATA_COORDS = /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/;
@@ -11250,8 +11722,8 @@ function MapsLocationFieldRender({
   description = "Type an address, paste coordinates (lat,lng), or paste a Google Maps share link."
 }) {
   const loc = parseMapsLocation(value || "");
-  return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(import_core20.FieldLabel, { label, icon: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(MapPin, { className: "w-3.5 h-3.5" }), children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "space-y-2 pt-1", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(import_core21.FieldLabel, { label, icon: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(MapPin, { className: "w-3.5 h-3.5" }), children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "space-y-2 pt-1", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
       Input,
       {
         type: "text",
@@ -11261,24 +11733,24 @@ function MapsLocationFieldRender({
         className: "h-9 text-xs bg-background"
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
       "div",
       {
         className: `flex items-start gap-1.5 rounded-md border px-2 py-1.5 text-[11px] leading-tight ${loc.kind === "coords" ? "border-primary/30 bg-primary/5 text-primary" : loc.kind === "query" ? "border-border/70 bg-muted/50 text-muted-foreground" : value ? "border-destructive/30 bg-destructive/5 text-destructive" : "border-border/50 bg-muted/30 text-muted-foreground/70"}`,
         children: [
-          loc.kind === "coords" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(MapPinned, { className: "w-3.5 h-3.5 shrink-0 mt-0.5" }) : loc.kind === "query" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Search, { className: "w-3.5 h-3.5 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(TriangleExclamationPoint, { className: "w-3.5 h-3.5 shrink-0 mt-0.5" }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "min-w-0 break-words", children: loc.kind === "coords" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+          loc.kind === "coords" ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(MapPinned, { className: "w-3.5 h-3.5 shrink-0 mt-0.5" }) : loc.kind === "query" ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Search, { className: "w-3.5 h-3.5 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(TriangleExclamationPoint, { className: "w-3.5 h-3.5 shrink-0 mt-0.5" }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "min-w-0 break-words", children: loc.kind === "coords" ? /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_jsx_runtime34.Fragment, { children: [
             "Exact pin at ",
             loc.label
-          ] }) : loc.kind === "query" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+          ] }) : loc.kind === "query" ? /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_jsx_runtime34.Fragment, { children: [
             'Search query: "',
             loc.label,
             '" \u2014 if the name is ambiguous, paste a Maps link or coordinates instead'
-          ] }) : value ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(import_jsx_runtime33.Fragment, { children: "Could not parse this link (or short link). Open it in Google Maps, right-click the place, and copy the full URL or coordinates." }) : "No location set yet." })
+          ] }) : value ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(import_jsx_runtime34.Fragment, { children: "Could not parse this link (or short link). Open it in Google Maps, right-click the place, and copy the full URL or coordinates." }) : "No location set yet." })
         ]
       }
     ),
-    description && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "text-[10px] text-muted-foreground/75 leading-tight", children: description })
+    description && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "text-[10px] text-muted-foreground/75 leading-tight", children: description })
   ] }) });
 }
 function createMapsLocationField(options = {}) {
@@ -11286,7 +11758,7 @@ function createMapsLocationField(options = {}) {
   return {
     type: "custom",
     label,
-    render: ({ value, onChange }) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+    render: ({ value, onChange }) => /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
       MapsLocationFieldRender,
       {
         value,
@@ -11299,7 +11771,7 @@ function createMapsLocationField(options = {}) {
 }
 
 // src/components/google-maps.tsx
-var import_jsx_runtime34 = require("react/jsx-runtime");
+var import_jsx_runtime35 = require("react/jsx-runtime");
 var heightClasses = {
   sm: "h-64",
   md: "h-96",
@@ -11343,7 +11815,7 @@ function GoogleMapsRender({
   const safeAddress = (address || "").trim();
   const loc = parseMapsLocation(safeAddress);
   const embedQuery = mapEmbedQuery(loc);
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
     "div",
     {
       className: cn(
@@ -11351,7 +11823,7 @@ function GoogleMapsRender({
         maxWidthClasses3[maxWidth] || "max-w-full",
         paddingClasses3[paddingY] || "py-8"
       ),
-      children: embedQuery ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+      children: embedQuery ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
         "iframe",
         {
           src: buildEmbedUrl(embedQuery, zoom || "14"),
@@ -11365,7 +11837,7 @@ function GoogleMapsRender({
             radiusClasses[rounded] || "rounded-md"
           )
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+      ) : /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
         "div",
         {
           className: cn(
@@ -11373,8 +11845,8 @@ function GoogleMapsRender({
             heightClasses[height] || "h-96"
           ),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(MapPin, { className: "size-6 text-muted-foreground" }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "text-sm text-muted-foreground", children: "Enter an address, coordinates (lat,lng), or paste a Google Maps link." })
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(MapPin, { className: "size-6 text-muted-foreground" }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "text-sm text-muted-foreground", children: "Enter an address, coordinates (lat,lng), or paste a Google Maps link." })
           ]
         }
       )
@@ -11445,16 +11917,16 @@ var GoogleMaps = {
       ]
     }
   },
-  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_jsx_runtime34.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_core21.FieldTab, { label: "Content", children: [
+  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(import_jsx_runtime35.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(import_core22.FieldTab, { label: "Content", children: [
       fields.address,
       fields.zoom
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_core21.FieldTab, { label: "Style", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(import_core22.FieldTab, { label: "Style", children: [
       fields.height,
       fields.rounded
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_core21.FieldTab, { label: "Advanced", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(import_core22.FieldTab, { label: "Advanced", children: [
       fields.maxWidth,
       fields.paddingY
     ] })
@@ -11472,20 +11944,20 @@ var GoogleMaps = {
 
 // src/components/accordion.tsx
 var React27 = __toESM(require("react"), 1);
-var import_core22 = require("@puckeditor/core");
+var import_core23 = require("@puckeditor/core");
 
 // src/ui/accordion.tsx
-var import_jsx_runtime35 = require("react/jsx-runtime");
+var import_jsx_runtime36 = require("react/jsx-runtime");
 function Accordion3({
   ...props
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(dist_exports.Root, { "data-slot": "accordion", ...props });
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(dist_exports.Root, { "data-slot": "accordion", ...props });
 }
 function AccordionItem3({
   className,
   ...props
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
     dist_exports.Item,
     {
       "data-slot": "accordion-item",
@@ -11499,7 +11971,7 @@ function AccordionTrigger3({
   children,
   ...props
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(dist_exports.Header, { className: "flex", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(dist_exports.Header, { className: "flex", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
     dist_exports.Trigger,
     {
       "data-slot": "accordion-trigger",
@@ -11510,7 +11982,7 @@ function AccordionTrigger3({
       ...props,
       children: [
         children,
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ChevronDown, { className: "pointer-events-none size-4 shrink-0 translate-y-0.5 text-muted-foreground transition-transform duration-200" })
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ChevronDown, { className: "pointer-events-none size-4 shrink-0 translate-y-0.5 text-muted-foreground transition-transform duration-200" })
       ]
     }
   ) });
@@ -11520,19 +11992,19 @@ function AccordionContent3({
   children,
   ...props
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
     dist_exports.Content,
     {
       "data-slot": "accordion-content",
       className: "overflow-hidden text-sm data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down",
       ...props,
-      children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: cn("pt-0 pb-4", className), children })
+      children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: cn("pt-0 pb-4", className), children })
     }
   );
 }
 
 // src/components/accordion.tsx
-var import_jsx_runtime36 = require("react/jsx-runtime");
+var import_jsx_runtime37 = require("react/jsx-runtime");
 function AccordionRender({
   items = [],
   style = "bordered",
@@ -11572,7 +12044,7 @@ function AccordionRender({
   };
   const safeItems = items || [];
   if (safeItems.length === 0) {
-    return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "w-full text-center py-6 text-sm text-muted-foreground border border-dashed rounded-lg", children: "No accordion items added yet. Click to add items." });
+    return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "w-full text-center py-6 text-sm text-muted-foreground border border-dashed rounded-lg", children: "No accordion items added yet. Click to add items." });
   }
   if (style === "tabs") {
     const wrapper = cn(
@@ -11581,20 +12053,20 @@ function AccordionRender({
       paddingClasses6[paddingY] || "py-8"
     );
     const inner = cn("w-full space-y-2");
-    const items2 = safeItems.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+    const items2 = safeItems.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
       AccordionItem3,
       {
         value: `item-${index}`,
         className: "rounded-md border-none px-4 data-[state=open]:bg-secondary",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(AccordionTrigger3, { className: "data-[state=closed]:py-2", children: item.title || `Item ${index + 1}` }),
-          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(AccordionContent3, { className: "whitespace-pre-line leading-relaxed", children: item.content })
+          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(AccordionTrigger3, { className: "data-[state=closed]:py-2", children: item.title || `Item ${index + 1}` }),
+          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(AccordionContent3, { className: "whitespace-pre-line leading-relaxed", children: item.content })
         ]
       },
       index
     ));
     if (allowMultiple) {
-      return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: wrapper, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: wrapper, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
         Accordion3,
         {
           className: inner,
@@ -11604,7 +12076,7 @@ function AccordionRender({
         }
       ) });
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: wrapper, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: wrapper, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
       Accordion3,
       {
         className: inner,
@@ -11615,7 +12087,7 @@ function AccordionRender({
       }
     ) });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
     "div",
     {
       className: cn(
@@ -11623,7 +12095,7 @@ function AccordionRender({
         maxWidthClasses6[maxWidth] || "max-w-4xl",
         paddingClasses6[paddingY] || "py-8"
       ),
-      children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
         "div",
         {
           className: cn(
@@ -11633,14 +12105,14 @@ function AccordionRender({
           ),
           children: safeItems.map((item, index) => {
             const isOpen = openIndexes.includes(index);
-            return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+            return /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
               "div",
               {
                 className: cn(
                   style === "separated" && "border border-border/80 rounded-sm bg-card shadow-xs transition-shadow hover:shadow-sm overflow-hidden"
                 ),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -11653,8 +12125,8 @@ function AccordionRender({
                         style === "minimal" && "py-4 hover:text-primary"
                       ),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "text-base font-semibold text-foreground", children: item.title || `Item ${index + 1}` }),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "shrink-0 text-muted-foreground", children: iconStyle === "chevron" ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "text-base font-semibold text-foreground", children: item.title || `Item ${index + 1}` }),
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "shrink-0 text-muted-foreground", children: iconStyle === "chevron" ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           ChevronDown,
                           {
                             className: cn(
@@ -11662,7 +12134,7 @@ function AccordionRender({
                               isOpen && "rotate-180 text-foreground"
                             )
                           }
-                        ) : /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        ) : /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           Plus,
                           {
                             className: cn(
@@ -11674,14 +12146,14 @@ function AccordionRender({
                       ]
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                     "div",
                     {
                       className: cn(
                         "grid transition-all duration-200 ease-in-out",
                         isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
                       ),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "overflow-hidden", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                      children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "overflow-hidden", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                         "div",
                         {
                           className: cn(
@@ -11787,13 +12259,13 @@ var Accordion4 = {
       ]
     }
   },
-  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(import_jsx_runtime36.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(import_core22.FieldTab, { label: "Content", children: fields.items }),
-    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(import_core22.FieldTab, { label: "Style", children: [
+  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(import_jsx_runtime37.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_core23.FieldTab, { label: "Content", children: fields.items }),
+    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(import_core23.FieldTab, { label: "Style", children: [
       fields.style,
       fields.iconStyle
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(import_core22.FieldTab, { label: "Advanced", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(import_core23.FieldTab, { label: "Advanced", children: [
       fields.allowMultiple,
       fields.defaultOpenFirst,
       fields.maxWidth,
@@ -11826,8 +12298,8 @@ var Accordion4 = {
 };
 
 // src/components/list.tsx
-var import_core23 = require("@puckeditor/core");
-var import_jsx_runtime37 = require("react/jsx-runtime");
+var import_core24 = require("@puckeditor/core");
+var import_jsx_runtime38 = require("react/jsx-runtime");
 var maxWidthClasses4 = {
   full: "max-w-full",
   "5xl": "max-w-5xl",
@@ -11846,18 +12318,18 @@ function ListMarker({
   index
 }) {
   if (listType === "numbered") {
-    return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "shrink-0 size-6 rounded-full bg-primary text-primary-foreground text-xs font-semibold flex items-center justify-center mt-0.5", children: index + 1 });
+    return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { className: "shrink-0 size-6 rounded-full bg-primary text-primary-foreground text-xs font-semibold flex items-center justify-center mt-0.5", children: index + 1 });
   }
   if (listType === "check") {
-    return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "shrink-0 size-5 rounded-full bg-primary/15 text-primary flex items-center justify-center mt-0.5", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Check, { className: "size-3.5" }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { className: "shrink-0 size-5 rounded-full bg-primary/15 text-primary flex items-center justify-center mt-0.5", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Check, { className: "size-3.5" }) });
   }
   if (listType === "cross") {
-    return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "shrink-0 size-5 rounded-full bg-destructive/15 text-destructive flex items-center justify-center mt-0.5", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(X, { className: "size-3.5" }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { className: "shrink-0 size-5 rounded-full bg-destructive/15 text-destructive flex items-center justify-center mt-0.5", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(X, { className: "size-3.5" }) });
   }
   if (listType === "chevron") {
-    return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "shrink-0 text-muted-foreground mt-0.5", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(ChevronRight, { className: "size-4" }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { className: "shrink-0 text-muted-foreground mt-0.5", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(ChevronRight, { className: "size-4" }) });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "shrink-0 size-1.5 rounded-full bg-foreground/70 mt-2" });
+  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { className: "shrink-0 size-1.5 rounded-full bg-foreground/70 mt-2" });
 }
 function ListRender({
   items = [],
@@ -11869,7 +12341,7 @@ function ListRender({
   paddingY = "md"
 }) {
   const safeItems = items || [];
-  return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
     "div",
     {
       className: cn(
@@ -11879,7 +12351,7 @@ function ListRender({
         maxWidthClasses4[maxWidth] || "max-w-4xl",
         paddingClasses4[paddingY] || "py-8"
       ),
-      children: safeItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "w-full text-center py-6 text-sm text-muted-foreground border border-dashed rounded-lg", children: "No list items added yet. Click to add items." }) : /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+      children: safeItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "w-full text-center py-6 text-sm text-muted-foreground border border-dashed rounded-lg", children: "No list items added yet. Click to add items." }) : /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
         "ul",
         {
           className: cn(
@@ -11888,10 +12360,10 @@ function ListRender({
             columns === "2" && "grid-cols-1 sm:grid-cols-2",
             columns === "3" && "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
           ),
-          children: safeItems.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("li", { className: "flex items-start gap-3 py-1", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(ListMarker, { listType, index }),
-            /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "min-w-0", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+          children: safeItems.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("li", { className: "flex items-start gap-3 py-1", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(ListMarker, { listType, index }),
+            /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "min-w-0", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
                 "span",
                 {
                   className: "font-medium text-foreground leading-relaxed",
@@ -11899,7 +12371,7 @@ function ListRender({
                   children: item.title || `Item ${index + 1}`
                 }
               ),
-              item.description ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+              item.description ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
                 "p",
                 {
                   className: "text-sm whitespace-pre-line leading-relaxed mt-1",
@@ -11992,14 +12464,14 @@ var List = {
       ]
     }
   },
-  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(import_jsx_runtime37.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_core23.FieldTab, { label: "Content", children: fields.items }),
-    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(import_core23.FieldTab, { label: "Style", children: [
+  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(import_jsx_runtime38.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_core24.FieldTab, { label: "Content", children: fields.items }),
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(import_core24.FieldTab, { label: "Style", children: [
       fields.listType,
       fields.titleColor,
       fields.descriptionColor
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(import_core23.FieldTab, { label: "Advanced", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(import_core24.FieldTab, { label: "Advanced", children: [
       fields.columns,
       fields.maxWidth,
       fields.paddingY
@@ -12030,17 +12502,17 @@ var List = {
 };
 
 // src/components/tabs.tsx
-var import_core24 = require("@puckeditor/core");
+var import_core25 = require("@puckeditor/core");
 
 // src/ui/tabs.tsx
 var import_class_variance_authority2 = require("class-variance-authority");
-var import_jsx_runtime38 = require("react/jsx-runtime");
+var import_jsx_runtime39 = require("react/jsx-runtime");
 function Tabs3({
   className,
   orientation = "horizontal",
   ...props
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
     dist_exports4.Root,
     {
       "data-slot": "tabs",
@@ -12073,7 +12545,7 @@ function TabsList3({
   variant = "default",
   ...props
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
     dist_exports4.List,
     {
       "data-slot": "tabs-list",
@@ -12087,7 +12559,7 @@ function TabsTrigger3({
   className,
   ...props
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
     dist_exports4.Trigger,
     {
       "data-slot": "tabs-trigger",
@@ -12106,7 +12578,7 @@ function TabsContent3({
   className,
   ...props
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
     dist_exports4.Content,
     {
       "data-slot": "tabs-content",
@@ -12117,7 +12589,7 @@ function TabsContent3({
 }
 
 // src/components/tabs.tsx
-var import_jsx_runtime39 = require("react/jsx-runtime");
+var import_jsx_runtime40 = require("react/jsx-runtime");
 var maxWidthClasses5 = {
   full: "max-w-full",
   "5xl": "max-w-5xl",
@@ -12138,7 +12610,7 @@ function TabsRender({
   paddingY = "md"
 }) {
   const safeTabs = tabs || [];
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
     "div",
     {
       className: cn(
@@ -12146,9 +12618,9 @@ function TabsRender({
         maxWidthClasses5[maxWidth] || "max-w-4xl",
         paddingClasses5[paddingY] || "py-8"
       ),
-      children: safeTabs.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "w-full text-center py-6 text-sm text-muted-foreground border border-dashed rounded-lg", children: "No tabs added yet. Click to add tabs." }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Tabs3, { defaultValue: "tab-0", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(TabsList3, { variant, children: safeTabs.map((tab, index) => /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(TabsTrigger3, { value: `tab-${index}`, children: tab.title || `Tab ${index + 1}` }, index)) }),
-        safeTabs.map((tab, index) => /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(TabsContent3, { value: `tab-${index}`, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "text-sm text-muted-foreground whitespace-pre-line leading-relaxed py-4", children: tab.content }) }, index))
+      children: safeTabs.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "w-full text-center py-6 text-sm text-muted-foreground border border-dashed rounded-lg", children: "No tabs added yet. Click to add tabs." }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Tabs3, { defaultValue: "tab-0", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(TabsList3, { variant, children: safeTabs.map((tab, index) => /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(TabsTrigger3, { value: `tab-${index}`, children: tab.title || `Tab ${index + 1}` }, index)) }),
+        safeTabs.map((tab, index) => /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(TabsContent3, { value: `tab-${index}`, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "text-sm text-muted-foreground whitespace-pre-line leading-relaxed py-4", children: tab.content }) }, index))
       ] })
     }
   );
@@ -12209,10 +12681,10 @@ var Tabs4 = {
       ]
     }
   },
-  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(import_core24.FieldTab, { label: "Content", children: fields.tabs }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(import_core24.FieldTab, { label: "Style", children: fields.variant }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_core24.FieldTab, { label: "Advanced", children: [
+  renderFields: ({ fields }) => /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(import_core25.FieldTab, { label: "Content", children: fields.tabs }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(import_core25.FieldTab, { label: "Style", children: fields.variant }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_core25.FieldTab, { label: "Advanced", children: [
       fields.maxWidth,
       fields.paddingY
     ] })
@@ -12246,7 +12718,7 @@ var import_core26 = require("@puckeditor/core");
 var React28 = __toESM(require("react"), 1);
 
 // node_modules/embla-carousel-react/esm/embla-carousel-react.esm.js
-var import_react8 = require("react");
+var import_react9 = require("react");
 
 // node_modules/embla-carousel-reactive-utils/esm/embla-carousel-reactive-utils.esm.js
 function isObject(subject) {
@@ -13916,24 +14388,24 @@ EmblaCarousel.globalOptions = void 0;
 
 // node_modules/embla-carousel-react/esm/embla-carousel-react.esm.js
 function useEmblaCarousel(options = {}, plugins = []) {
-  const storedOptions = (0, import_react8.useRef)(options);
-  const storedPlugins = (0, import_react8.useRef)(plugins);
-  const [emblaApi, setEmblaApi] = (0, import_react8.useState)();
-  const [viewport, setViewport] = (0, import_react8.useState)();
-  const reInit = (0, import_react8.useCallback)(() => {
+  const storedOptions = (0, import_react9.useRef)(options);
+  const storedPlugins = (0, import_react9.useRef)(plugins);
+  const [emblaApi, setEmblaApi] = (0, import_react9.useState)();
+  const [viewport, setViewport] = (0, import_react9.useState)();
+  const reInit = (0, import_react9.useCallback)(() => {
     if (emblaApi) emblaApi.reInit(storedOptions.current, storedPlugins.current);
   }, [emblaApi]);
-  (0, import_react8.useEffect)(() => {
+  (0, import_react9.useEffect)(() => {
     if (areOptionsEqual(storedOptions.current, options)) return;
     storedOptions.current = options;
     reInit();
   }, [options, reInit]);
-  (0, import_react8.useEffect)(() => {
+  (0, import_react9.useEffect)(() => {
     if (arePluginsEqual(storedPlugins.current, plugins)) return;
     storedPlugins.current = plugins;
     reInit();
   }, [plugins, reInit]);
-  (0, import_react8.useEffect)(() => {
+  (0, import_react9.useEffect)(() => {
     if (canUseDOM2() && viewport) {
       EmblaCarousel.globalOptions = useEmblaCarousel.globalOptions;
       const newEmblaApi = EmblaCarousel(viewport, storedOptions.current, storedPlugins.current);
@@ -13948,7 +14420,7 @@ function useEmblaCarousel(options = {}, plugins = []) {
 useEmblaCarousel.globalOptions = void 0;
 
 // src/ui/carousel.tsx
-var import_jsx_runtime40 = require("react/jsx-runtime");
+var import_jsx_runtime41 = require("react/jsx-runtime");
 var CarouselContext = React28.createContext(null);
 function useCarousel() {
   const context = React28.useContext(CarouselContext);
@@ -14011,7 +14483,7 @@ function Carousel({
       api?.off("select", onSelect);
     };
   }, [api, onSelect]);
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
     CarouselContext.Provider,
     {
       value: {
@@ -14024,7 +14496,7 @@ function Carousel({
         canScrollPrev,
         canScrollNext
       },
-      children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
         "div",
         {
           onKeyDownCapture: handleKeyDown,
@@ -14041,13 +14513,13 @@ function Carousel({
 }
 function CarouselContent({ className, ...props }) {
   const { carouselRef, orientation } = useCarousel();
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
     "div",
     {
       ref: carouselRef,
       className: "overflow-hidden",
       "data-slot": "carousel-content",
-      children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
         "div",
         {
           className: cn(
@@ -14063,7 +14535,7 @@ function CarouselContent({ className, ...props }) {
 }
 function CarouselItem({ className, ...props }) {
   const { orientation } = useCarousel();
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
     "div",
     {
       role: "group",
@@ -14085,7 +14557,7 @@ function CarouselPrevious({
   ...props
 }) {
   const { orientation, scrollPrev, canScrollPrev } = useCarousel();
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
     Button,
     {
       "data-slot": "carousel-previous",
@@ -14100,8 +14572,8 @@ function CarouselPrevious({
       onClick: scrollPrev,
       ...props,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(ArrowLeft, {}),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { className: "sr-only", children: "Previous slide" })
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(ArrowLeft, {}),
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "sr-only", children: "Previous slide" })
       ]
     }
   );
@@ -14113,7 +14585,7 @@ function CarouselNext({
   ...props
 }) {
   const { orientation, scrollNext, canScrollNext } = useCarousel();
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
     Button,
     {
       "data-slot": "carousel-next",
@@ -14128,121 +14600,11 @@ function CarouselNext({
       onClick: scrollNext,
       ...props,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(ArrowRight, {}),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { className: "sr-only", children: "Next slide" })
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(ArrowRight, {}),
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "sr-only", children: "Next slide" })
       ]
     }
   );
-}
-
-// src/fields/responsive-select-field.tsx
-var import_react9 = require("react");
-var import_core25 = require("@puckeditor/core");
-var import_jsx_runtime41 = require("react/jsx-runtime");
-var DEVICE_ORDER2 = [
-  { key: "desktop", label: "Desktop", icon: Monitor },
-  { key: "tablet", label: "Tablet", icon: Tablet },
-  { key: "mobile", label: "Mobile", icon: Smartphone }
-];
-function DeviceSwitch2({
-  device,
-  onSelect,
-  explicit
-}) {
-  return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "flex items-center gap-0.5", role: "group", "aria-label": "Target device", children: DEVICE_ORDER2.map(({ key, label, icon: Icon3 }) => {
-    const isActive = key === device;
-    return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
-      "button",
-      {
-        type: "button",
-        title: `${label}${explicit[key] ? "" : " (inherits)"}`,
-        "aria-label": `Edit ${label} value`,
-        "aria-pressed": isActive,
-        onClick: () => onSelect(key),
-        className: cn(
-          "inline-flex size-6 items-center justify-center rounded-md transition-colors cursor-pointer",
-          isActive ? "bg-lime-500/15 text-lime-600 dark:text-lime-400" : explicit[key] ? "text-foreground/70 hover:bg-muted hover:text-foreground" : "text-muted-foreground/50 hover:bg-muted hover:text-foreground"
-        ),
-        children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Icon3, { size: 13, "aria-hidden": "true" })
-      },
-      key
-    );
-  }) });
-}
-function ResponsiveSelectFieldRender({
-  value,
-  onChange,
-  label = "Value",
-  options,
-  fallback = "",
-  description
-}) {
-  const [device, setDevice] = (0, import_react9.useState)("desktop");
-  const resolved = readResponsiveSelect(value, fallback);
-  const current = resolved[device];
-  const isExplicit = resolved.explicit[device];
-  const inheritsFrom = isExplicit ? null : device === "mobile" ? resolved.explicit.tablet ? "tablet" : "desktop" : device === "tablet" ? "desktop" : null;
-  const deviceLabel = (key) => DEVICE_ORDER2.find((d) => d.key === key)?.label ?? key;
-  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
-    import_core25.FieldLabel,
-    {
-      label,
-      endIcon: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(DeviceSwitch2, { device, onSelect: setDevice, explicit: resolved.explicit }),
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "flex items-center gap-2 pt-1", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
-            "select",
-            {
-              value: current,
-              "aria-label": `${label} (${deviceLabel(device)})`,
-              onChange: (e) => onChange(setResponsiveSelectDevice(value, device, e.target.value)),
-              className: cn(
-                "h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground",
-                "cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                !isExplicit && "text-muted-foreground"
-              ),
-              children: options.map((option) => /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("option", { value: option.value, children: option.label }, option.value))
-            }
-          ),
-          isExplicit && /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
-            "button",
-            {
-              type: "button",
-              title: `Reset ${deviceLabel(device)} value so it inherits`,
-              "aria-label": `Reset ${deviceLabel(device)} value`,
-              onClick: () => onChange(setResponsiveSelectDevice(value, device, "")),
-              className: "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer",
-              children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(RotateCcw, { size: 12, "aria-hidden": "true" })
-            }
-          )
-        ] }),
-        inheritsFrom && /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("p", { className: "mt-1 text-[10px] text-muted-foreground/75 leading-tight", children: [
-          "Inherits the ",
-          deviceLabel(inheritsFrom),
-          " value"
-        ] }),
-        description && /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("p", { className: "mt-1 text-[10px] text-muted-foreground/75 leading-tight", children: description })
-      ]
-    }
-  );
-}
-function createResponsiveSelectField(options) {
-  const { label = "Value", options: selectOptions, fallback, description } = options;
-  return {
-    type: "custom",
-    label,
-    render: ({ value, onChange }) => /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
-      ResponsiveSelectFieldRender,
-      {
-        value,
-        onChange,
-        label,
-        options: selectOptions,
-        fallback,
-        description
-      }
-    )
-  };
 }
 
 // src/components/carousel.tsx
@@ -14797,6 +15159,7 @@ var puckConfig = {
   UISlider,
   Video,
   buildResponsiveBlockCss,
+  buildResponsiveOptionalBlockCss,
   buildResponsivePropertyCss,
   buttonVariants,
   clampCssNumber,

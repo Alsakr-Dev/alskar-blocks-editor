@@ -3,6 +3,14 @@ import type { IconProps } from '../types'
 import { createIconPickerField, resolveIconOption } from '../fields/icon-picker-field'
 import { createColorPickerField, TEXT_COLOR_PRESETS } from '../fields/color-picker-field'
 import { createSliderField } from '../fields/slider-field'
+import { createResponsiveSliderField } from '../fields/responsive-slider-field'
+import {
+  buildResponsiveBlockCss,
+  clampCssNumber,
+  isResponsiveObject,
+  readResponsiveNumber,
+  toInstanceClass,
+} from '../responsive'
 import { cn, normalizeLinkHref } from '../utils'
 
 export const Icon: ComponentConfig<IconProps> = {
@@ -18,12 +26,13 @@ export const Icon: ComponentConfig<IconProps> = {
       label: 'Icon Color',
       presets: TEXT_COLOR_PRESETS,
     }),
-    sizePx: createSliderField({
+    sizePx: createResponsiveSliderField({
       label: 'Icon Size',
       min: 16,
       max: 256,
       step: 2,
       unit: 'px',
+      fallback: 24,
     }),
     strokeWidth: createSliderField({
       label: 'Stroke Width',
@@ -34,19 +43,21 @@ export const Icon: ComponentConfig<IconProps> = {
     backgroundColor: createColorPickerField({
       label: 'Background Color',
     }),
-    paddingPx: createSliderField({
+    paddingPx: createResponsiveSliderField({
       label: 'Padding',
       min: 0,
       max: 64,
       step: 2,
       unit: 'px',
+      fallback: 12,
     }),
-    borderRadiusPx: createSliderField({
+    borderRadiusPx: createResponsiveSliderField({
       label: 'Corner Radius',
       min: 0,
       max: 48,
       step: 1,
       unit: 'px',
+      fallback: 8,
     }),
     shadow: { type: 'select', label: 'Shadow', options: [
       { label: 'None', value: 'none' },
@@ -119,6 +130,7 @@ export const Icon: ComponentConfig<IconProps> = {
     paddingY: 'none',
   },
   render: ({
+    id,
     icon = 'Sparkles',
     href = '',
     targetBlank = 'same',
@@ -164,17 +176,85 @@ export const Icon: ComponentConfig<IconProps> = {
       lg: 'shadow-lg',
     }
 
+    const sizeResolved = readResponsiveNumber(sizePx, 24)
+    const paddingResolved = readResponsiveNumber(paddingPx, 12)
+    const radiusResolved = readResponsiveNumber(borderRadiusPx, 8)
+
+    const responsiveSize = isResponsiveObject(sizePx)
+    const responsivePadding = isResponsiveObject(paddingPx)
+    const responsiveRadius = isResponsiveObject(borderRadiusPx)
+
+    const baseClass = toInstanceClass(
+      'alskar-icon',
+      id,
+      JSON.stringify({ sizeResolved, paddingResolved, radiusResolved })
+    )
+    const boxClass = `${baseClass}-box`
+    const svgClass = `${baseClass}-svg`
+
+    const boxDeclarations = [
+      ...(responsivePadding
+        ? [
+            {
+              property: 'padding',
+              values: paddingResolved,
+              format: (v: number) => `${clampCssNumber(v, 0, 64)}px`,
+            },
+          ]
+        : []),
+      ...(responsiveRadius
+        ? [
+            {
+              property: 'border-radius',
+              values: radiusResolved,
+              format: (v: number) => `${clampCssNumber(v, 0, 48)}px`,
+            },
+          ]
+        : []),
+    ]
+
+    const svgDeclarations = responsiveSize
+      ? [
+          {
+            property: 'width',
+            values: sizeResolved,
+            format: (v: number) => `${clampCssNumber(v, 16, 256)}px`,
+          },
+          {
+            property: 'height',
+            values: sizeResolved,
+            format: (v: number) => `${clampCssNumber(v, 16, 256)}px`,
+          },
+        ]
+      : []
+
+    const responsiveCss = [
+      boxDeclarations.length ? buildResponsiveBlockCss(boxClass, boxDeclarations) : '',
+      svgDeclarations.length ? buildResponsiveBlockCss(svgClass, svgDeclarations) : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
     const badge = (
       <span
-        className={cn('inline-flex items-center justify-center', shadowClasses[shadow])}
+        className={cn(
+          'inline-flex items-center justify-center',
+          shadowClasses[shadow],
+          boxDeclarations.length > 0 && boxClass
+        )}
         style={{
           color: iconColor || undefined,
           backgroundColor: backgroundColor || undefined,
-          padding: paddingPx,
-          borderRadius: borderRadiusPx,
+          ...(responsivePadding ? {} : { padding: clampCssNumber(paddingResolved.desktop, 0, 64) }),
+          ...(responsiveRadius ? {} : { borderRadius: clampCssNumber(radiusResolved.desktop, 0, 48) }),
         }}
       >
-        <LucideIcon size={sizePx} strokeWidth={strokeWidth} aria-hidden="true" />
+        <LucideIcon
+          size={responsiveSize ? undefined : clampCssNumber(sizeResolved.desktop, 16, 256)}
+          className={responsiveSize ? svgClass : undefined}
+          strokeWidth={strokeWidth}
+          aria-hidden="true"
+        />
       </span>
     )
 
@@ -182,22 +262,25 @@ export const Icon: ComponentConfig<IconProps> = {
     const safeHref = normalizeLinkHref(href)
 
     return (
-      <div className={cn('w-full', spacingClasses[paddingY])}>
-        <div className={cn('flex', maxWidthClasses[maxWidth], alignClasses[align])}>
-          {safeHref ? (
-            <a
-              href={safeHref}
-              target={targetBlank === 'blank' ? '_blank' : undefined}
-              rel={targetBlank === 'blank' ? 'noopener noreferrer' : undefined}
-              className="inline-flex transition-transform hover:scale-105"
-            >
-              {badge}
-            </a>
-          ) : (
-            badge
-          )}
+      <>
+        {responsiveCss && <style>{responsiveCss}</style>}
+        <div className={cn('w-full', spacingClasses[paddingY])}>
+          <div className={cn('flex', maxWidthClasses[maxWidth], alignClasses[align])}>
+            {safeHref ? (
+              <a
+                href={safeHref}
+                target={targetBlank === 'blank' ? '_blank' : undefined}
+                rel={targetBlank === 'blank' ? 'noopener noreferrer' : undefined}
+                className="inline-flex transition-transform hover:scale-105"
+              >
+                {badge}
+              </a>
+            ) : (
+              badge
+            )}
+          </div>
         </div>
-      </div>
+      </>
     )
   },
 }

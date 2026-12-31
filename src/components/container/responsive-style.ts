@@ -10,6 +10,10 @@ import {
 
 export interface ContainerResponsiveInput {
   id?: string
+  display?: 'block' | 'flex' | 'grid'
+  gapPx?: ResponsiveNumber
+  borderWidthPx?: ResponsiveNumber
+  borderRadiusPx?: ResponsiveNumber
   minHeightMode?: 'none' | 'px' | 'vh'
   contentWidth?: ResponsiveNumber
   minHeight?: ResponsiveNumber
@@ -46,6 +50,10 @@ export interface ContainerResponsiveStyle {
     width: string
     /** Section/card element that receives min-height. */
     minHeight: string
+    /** DropZone element that receives gap. */
+    gap: string
+    /** Section/card element that receives border-width / border-radius. */
+    surface: string
   }
   /** Whether each family is rendered via scoped CSS (else inline style). */
   responsive: {
@@ -53,6 +61,9 @@ export interface ContainerResponsiveStyle {
     margin: boolean
     width: boolean
     minHeight: boolean
+    gap: boolean
+    borderWidth: boolean
+    borderRadius: boolean
   }
   /** Effective values for the inline-style (non-responsive) path. */
   resolved: {
@@ -60,9 +71,14 @@ export interface ContainerResponsiveStyle {
     margin: { top: number; right: number; bottom: number; left: number }
     contentWidth: number
     minHeight: number
+    gapPx: number
+    borderWidthPx: number
+    borderRadiusPx: number
   }
   /** Whether any min-height tier is greater than zero (drives flex layout). */
   minHeightActive: boolean
+  /** Whether any border-width tier is greater than zero. */
+  borderActive: boolean
 }
 
 const pxFormatter = (min: number, max: number) => (value: number) =>
@@ -98,15 +114,27 @@ export function buildContainerResponsiveStyle(
 
   const contentWidth = readResponsiveNumber(input.contentWidth, 0)
   const minHeight = readResponsiveNumber(input.minHeight, 0)
+  const gapPx = readResponsiveNumber(input.gapPx, 0)
+  const borderWidthPx = readResponsiveNumber(input.borderWidthPx, 0)
+  const borderRadiusPx = readResponsiveNumber(input.borderRadiusPx, 0)
+
+  const borderActive = Math.max(borderWidthPx.mobile, borderWidthPx.tablet, borderWidthPx.desktop) > 0
 
   const responsive = {
-    padding: isCustomPadding && [paddingTop, paddingRight, paddingBottom, paddingLeft].some(isResponsiveObject),
-    margin: [marginTop, marginRight, marginBottom, marginLeft].some(isResponsiveObject),
+    padding:
+      isCustomPadding &&
+      [input.paddingTop, input.paddingRight, input.paddingBottom, input.paddingLeft].some(isResponsiveObject),
+    margin: [input.marginTop, input.marginRight, input.marginBottom, input.marginLeft].some(isResponsiveObject),
     width: isResponsiveObject(input.contentWidth),
     minHeight:
       input.minHeightMode !== undefined &&
       input.minHeightMode !== 'none' &&
       isResponsiveObject(input.minHeight),
+    gap: input.display !== 'block' && isResponsiveObject(input.gapPx),
+    borderWidth: borderActive && isResponsiveObject(input.borderWidthPx),
+    borderRadius:
+      isResponsiveObject(input.borderRadiusPx) &&
+      Math.max(borderRadiusPx.mobile, borderRadiusPx.tablet, borderRadiusPx.desktop) > 0,
   }
 
   const minHeightActive =
@@ -166,6 +194,27 @@ export function buildContainerResponsiveStyle(
     )
   }
 
+  if (responsive.gap) {
+    cssParts.push(
+      buildResponsiveBlockCss(`${baseClass}-g`, [
+        { property: 'gap', values: gapPx, format: pxFormatter(0, 64) },
+      ])
+    )
+  }
+
+  const surfaceDeclarations = [
+    ...(responsive.borderWidth
+      ? [{ property: 'border-width', values: borderWidthPx, format: pxFormatter(0, 16) }]
+      : []),
+    ...(responsive.borderRadius
+      ? [{ property: 'border-radius', values: borderRadiusPx, format: pxFormatter(0, 64) }]
+      : []),
+  ]
+
+  if (surfaceDeclarations.length) {
+    cssParts.push(buildResponsiveBlockCss(`${baseClass}-s`, surfaceDeclarations))
+  }
+
   return {
     css: cssParts.filter(Boolean).join('\n'),
     classes: {
@@ -173,6 +222,8 @@ export function buildContainerResponsiveStyle(
       margin: responsive.margin ? `${baseClass}-m` : '',
       width: responsive.width ? `${baseClass}-w` : '',
       minHeight: responsive.minHeight ? `${baseClass}-h` : '',
+      gap: responsive.gap ? `${baseClass}-g` : '',
+      surface: surfaceDeclarations.length ? `${baseClass}-s` : '',
     },
     responsive,
     resolved: {
@@ -190,7 +241,11 @@ export function buildContainerResponsiveStyle(
       },
       contentWidth: contentWidth.desktop,
       minHeight: minHeight.desktop,
+      gapPx: gapPx.desktop,
+      borderWidthPx: borderWidthPx.desktop,
+      borderRadiusPx: borderRadiusPx.desktop,
     },
     minHeightActive,
+    borderActive,
   }
 }

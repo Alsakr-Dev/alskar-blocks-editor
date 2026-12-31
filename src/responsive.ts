@@ -329,3 +329,53 @@ export function buildResponsivePropertyCss(
     },
   ])
 }
+
+/**
+ * Like `buildResponsiveBlockCss`, but a value `<= 0` means "follow preset":
+ * skipped on mobile, and reverted with `revert-layer` on larger tiers when
+ * the preceding tier emitted an explicit override.
+ */
+export interface ResponsiveOptionalCssDeclaration {
+  property: string
+  values: ResolvedResponsiveNumber
+  min: number
+  max: number
+  unit?: string
+}
+
+export function buildResponsiveOptionalBlockCss(
+  className: string,
+  declarations: ResponsiveOptionalCssDeclaration[]
+): string {
+  const base: string[] = []
+  const tablet: string[] = []
+  const desktop: string[] = []
+
+  for (const declaration of declarations) {
+    if (!/^[a-zA-Z-]+$/.test(declaration.property)) continue
+    const unit = declaration.unit ?? 'px'
+    const m = clampCssNumber(declaration.values.mobile, declaration.min, declaration.max)
+    const t = clampCssNumber(declaration.values.tablet, declaration.min, declaration.max)
+    const d = clampCssNumber(declaration.values.desktop, declaration.min, declaration.max)
+
+    if (m > 0) base.push(`${declaration.property}: ${m}${unit};`)
+    if (t !== m) {
+      tablet.push(`${declaration.property}: ${t > 0 ? `${t}${unit}` : 'revert-layer'};`)
+    }
+    if (d !== t) {
+      desktop.push(`${declaration.property}: ${d > 0 ? `${d}${unit}` : 'revert-layer'};`)
+    }
+  }
+
+  return [
+    base.length ? `.${className} { ${base.join(' ')} }` : '',
+    tablet.length
+      ? `@media (min-width: ${BREAKPOINTS.tablet}px) { .${className} { ${tablet.join(' ')} } }`
+      : '',
+    desktop.length
+      ? `@media (min-width: ${BREAKPOINTS.desktop}px) { .${className} { ${desktop.join(' ')} } }`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}

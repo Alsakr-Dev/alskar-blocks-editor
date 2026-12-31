@@ -2,10 +2,36 @@ import { FieldTab, type ComponentConfig } from '@puckeditor/core'
 import type { ButtonProps } from '../types'
 import { Button as UIButton } from '../ui/button'
 import { createColorPickerField } from '../fields/color-picker-field'
-import { createSliderField } from '../fields/slider-field'
+import { createResponsiveSelectField } from '../fields/responsive-select-field'
+import { createResponsiveSliderField } from '../fields/responsive-slider-field'
 import { createTypographyField } from '../fields/typography-field'
-import { cn, normalizeLinkHref } from '../utils'
+import {
+  buildResponsiveBlockCss,
+  buildResponsiveOptionalBlockCss,
+  clampCssNumber,
+  isResponsiveObject,
+  isResponsiveSelectObject,
+  readResponsiveNumber,
+  readResponsiveSelect,
+  toInstanceClass,
+} from '../responsive'
+import { cn, normalizeLinkHref, safeColorOr } from '../utils'
 import { typographyClassNames } from '../typography'
+
+// Literal Tailwind class maps (scanned statically by host @source)
+const BUTTON_SIZE_MD_CLASS: Record<'sm' | 'default' | 'lg' | 'xl', string> = {
+  sm: 'md:h-8 md:px-3 md:text-xs',
+  default: 'md:h-9 md:px-4 md:text-sm',
+  lg: 'md:h-11 md:px-6 md:text-base',
+  xl: 'md:h-14 md:px-8 md:text-lg',
+}
+
+const BUTTON_SIZE_XL_CLASS: Record<'sm' | 'default' | 'lg' | 'xl', string> = {
+  sm: 'xl:h-8 xl:px-3 xl:text-xs',
+  default: 'xl:h-9 xl:px-4 xl:text-sm',
+  lg: 'xl:h-11 xl:px-6 xl:text-base',
+  xl: 'xl:h-14 xl:px-8 xl:text-lg',
+}
 
 export const Button: ComponentConfig<ButtonProps> = {
   label: 'Button',
@@ -41,16 +67,16 @@ export const Button: ComponentConfig<ButtonProps> = {
         { label: 'Link', value: 'link' },
       ],
     },
-    size: {
-      type: 'select',
+    size: createResponsiveSelectField<'sm' | 'default' | 'lg' | 'xl'>({
       label: 'Button Size',
+      fallback: 'default',
       options: [
         { label: 'Small', value: 'sm' },
         { label: 'Standard (Default)', value: 'default' },
         { label: 'Large', value: 'lg' },
         { label: 'Extra Large', value: 'xl' },
       ],
-    },
+    }),
     typography: createTypographyField({
       label: 'Typography',
     }),
@@ -71,37 +97,41 @@ export const Button: ComponentConfig<ButtonProps> = {
         { label: 'Double', value: 'double' },
       ],
     },
-    borderWidthPx: createSliderField({
+    borderWidthPx: createResponsiveSliderField({
       label: 'Border Width',
       min: 0,
       max: 12,
       step: 1,
       unit: 'px',
+      fallback: 1,
     }),
     borderColor: createColorPickerField({
       label: 'Border Color',
     }),
-    borderRadiusPx: createSliderField({
+    borderRadiusPx: createResponsiveSliderField({
       label: 'Corner Radius',
       min: 0,
       max: 64,
       step: 1,
       unit: 'px',
+      fallback: 0,
     }),
-    paddingXPx: createSliderField({
+    paddingXPx: createResponsiveSliderField({
       label: 'Padding Horizontal',
       min: 0,
       max: 96,
       step: 2,
       unit: 'px',
+      fallback: 0,
       description: '0 = follow size preset',
     }),
-    paddingYPx: createSliderField({
+    paddingYPx: createResponsiveSliderField({
       label: 'Padding Vertical',
       min: 0,
       max: 48,
       step: 2,
       unit: 'px',
+      fallback: 0,
       description: '0 = follow size preset',
     }),
     align: {
@@ -169,6 +199,7 @@ export const Button: ComponentConfig<ButtonProps> = {
     paddingYPx: 0,
   },
   render: ({
+    id,
     label = 'Click Here',
     href = '#',
     targetBlank = false,
@@ -205,47 +236,140 @@ export const Button: ComponentConfig<ButtonProps> = {
       xl: 'py-8',
     }
 
+    const resolvedSize = readResponsiveSelect(size, 'default')
+    const isResponsiveSize = isResponsiveSelectObject(size)
+    const sizeClasses = isResponsiveSize
+      ? cn(
+          resolvedSize.tablet !== resolvedSize.mobile && BUTTON_SIZE_MD_CLASS[resolvedSize.tablet],
+          resolvedSize.desktop !== resolvedSize.tablet && BUTTON_SIZE_XL_CLASS[resolvedSize.desktop]
+        )
+      : ''
+
+    const borderWidthResolved = readResponsiveNumber(borderWidthPx, 1)
+    const borderRadiusResolved = readResponsiveNumber(borderRadiusPx, 0)
+    const paddingXResolved = readResponsiveNumber(paddingXPx, 0)
+    const paddingYResolved = readResponsiveNumber(paddingYPx, 0)
+
+    const hasBorder =
+      borderStyle !== 'none' &&
+      Math.max(borderWidthResolved.mobile, borderWidthResolved.tablet, borderWidthResolved.desktop) > 0
+    const responsiveBorderWidth = hasBorder && isResponsiveObject(borderWidthPx)
+    const responsiveRadius =
+      isResponsiveObject(borderRadiusPx) &&
+      Math.max(borderRadiusResolved.mobile, borderRadiusResolved.tablet, borderRadiusResolved.desktop) > 0
+    const responsivePaddingX =
+      isResponsiveObject(paddingXPx) &&
+      Math.max(paddingXResolved.mobile, paddingXResolved.tablet, paddingXResolved.desktop) > 0
+    const responsivePaddingY =
+      isResponsiveObject(paddingYPx) &&
+      Math.max(paddingYResolved.mobile, paddingYResolved.tablet, paddingYResolved.desktop) > 0
+
+    const instanceClass = toInstanceClass(
+      'alskar-btn',
+      id,
+      JSON.stringify({ borderWidthResolved, borderRadiusResolved, paddingXResolved, paddingYResolved })
+    )
+
+    const blockDeclarations = [
+      ...(responsiveBorderWidth
+        ? [
+            {
+              property: 'border-width',
+              values: borderWidthResolved,
+              format: (v: number) => `${clampCssNumber(v, 0, 12)}px`,
+            },
+          ]
+        : []),
+      ...(responsiveRadius
+        ? [
+            {
+              property: 'border-radius',
+              values: borderRadiusResolved,
+              format: (v: number) => `${clampCssNumber(v, 0, 999)}px`,
+            },
+          ]
+        : []),
+    ]
+
+    const optionalDeclarations = [
+      ...(responsivePaddingX
+        ? [
+            { property: 'padding-left', values: paddingXResolved, min: 0, max: 96 },
+            { property: 'padding-right', values: paddingXResolved, min: 0, max: 96 },
+          ]
+        : []),
+      ...(responsivePaddingY
+        ? [
+            { property: 'padding-top', values: paddingYResolved, min: 0, max: 48 },
+            { property: 'padding-bottom', values: paddingYResolved, min: 0, max: 48 },
+          ]
+        : []),
+    ]
+
+    const responsiveCss = [
+      blockDeclarations.length ? buildResponsiveBlockCss(instanceClass, blockDeclarations) : '',
+      optionalDeclarations.length ? buildResponsiveOptionalBlockCss(instanceClass, optionalDeclarations) : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
     const customStyle: React.CSSProperties = {
-      ...(customColor ? { backgroundColor: customColor } : {}),
-      ...(textColor ? { color: textColor } : {}),
+      ...(customColor ? { backgroundColor: safeColorOr(customColor, 'transparent') } : {}),
+      ...(textColor ? { color: safeColorOr(textColor, 'inherit') } : {}),
     }
 
-    // Border / radius / padding overrides (safe numeric values inline).
-    if (borderStyle !== 'none' && borderWidthPx > 0) {
-      customStyle.borderWidth = `${Math.max(0, Math.min(12, borderWidthPx))}px`
+    // Border / radius / padding overrides (inline only when non-responsive).
+    if (hasBorder) {
+      if (!responsiveBorderWidth) {
+        customStyle.borderWidth = `${clampCssNumber(borderWidthResolved.desktop, 0, 12)}px`
+      }
       customStyle.borderStyle = borderStyle
-      if (borderColor) customStyle.borderColor = borderColor
+      if (borderColor) customStyle.borderColor = safeColorOr(borderColor, 'currentColor')
     }
-    if (borderRadiusPx > 0) {
-      customStyle.borderRadius = `${Math.max(0, Math.min(999, borderRadiusPx))}px`
+    if (!responsiveRadius && borderRadiusResolved.desktop > 0) {
+      customStyle.borderRadius = `${clampCssNumber(borderRadiusResolved.desktop, 0, 999)}px`
     }
-    if (paddingXPx > 0) customStyle.paddingLeft = customStyle.paddingRight = `${Math.min(96, paddingXPx)}px`
-    if (paddingYPx > 0) customStyle.paddingTop = customStyle.paddingBottom = `${Math.min(48, paddingYPx)}px`
+    if (!responsivePaddingX && paddingXResolved.desktop > 0) {
+      const px = clampCssNumber(paddingXResolved.desktop, 0, 96)
+      customStyle.paddingLeft = customStyle.paddingRight = `${px}px`
+    }
+    if (!responsivePaddingY && paddingYResolved.desktop > 0) {
+      const py = clampCssNumber(paddingYResolved.desktop, 0, 48)
+      customStyle.paddingTop = customStyle.paddingBottom = `${py}px`
+    }
 
     return (
-      <div
-        className={cn(
-          'w-full flex',
-          alignClasses[align] || 'justify-start',
-          paddingClasses[paddingY] || 'py-2'
-        )}
-      >
-        <UIButton
-          variant={variant}
-          size={size}
-          asChild
-          style={customStyle}
-          className={cn(isFull && 'w-full', typographyClassNames(typography))}
+      <>
+        {responsiveCss && <style>{responsiveCss}</style>}
+        <div
+          className={cn(
+            'w-full flex',
+            alignClasses[align] || 'justify-start',
+            paddingClasses[paddingY] || 'py-2'
+          )}
         >
-          <a
-            href={safeHref}
-            target={targetBlank ? '_blank' : undefined}
-            rel={targetBlank ? 'noreferrer noopener' : undefined}
+          <UIButton
+            variant={variant}
+            size={isResponsiveSize ? resolvedSize.mobile : resolvedSize.desktop}
+            asChild
+            style={customStyle}
+            className={cn(
+              sizeClasses,
+              isFull && 'w-full',
+              typographyClassNames(typography),
+              responsiveCss && instanceClass
+            )}
           >
-            {label}
-          </a>
-        </UIButton>
-      </div>
+            <a
+              href={safeHref}
+              target={targetBlank ? '_blank' : undefined}
+              rel={targetBlank ? 'noreferrer noopener' : undefined}
+            >
+              {label}
+            </a>
+          </UIButton>
+        </div>
+      </>
     )
   },
 }

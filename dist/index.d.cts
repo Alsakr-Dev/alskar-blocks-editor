@@ -94,6 +94,19 @@ declare function buildResponsivePropertyCss(className: string, property: string,
     max: number;
     unit?: string;
 }): string;
+/**
+ * Like `buildResponsiveBlockCss`, but a value `<= 0` means "follow preset":
+ * skipped on mobile, and reverted with `revert-layer` on larger tiers when
+ * the preceding tier emitted an explicit override.
+ */
+interface ResponsiveOptionalCssDeclaration {
+    property: string;
+    values: ResolvedResponsiveNumber;
+    min: number;
+    max: number;
+    unit?: string;
+}
+declare function buildResponsiveOptionalBlockCss(className: string, declarations: ResponsiveOptionalCssDeclaration[]): string;
 
 /**
  * Shared typography style model (Elementor-style) — reusable across blocks.
@@ -160,7 +173,7 @@ interface ContainerProps {
     justifyContent?: 'start' | 'center' | 'end' | 'between';
     alignItems?: 'start' | 'center' | 'end' | 'stretch';
     gap?: '0' | '2' | '4' | '6' | '8' | '12';
-    gapPx?: number;
+    gapPx?: ResponsiveNumber;
     background?: 'transparent' | 'muted' | 'white' | 'slate' | 'gradient-lime' | 'bordered' | 'dashed' | string;
     backgroundColor?: string;
     backgroundImage?: string;
@@ -186,11 +199,11 @@ interface ContainerProps {
     minHeightMode?: 'none' | 'px' | 'vh';
     minHeight?: ResponsiveNumber;
     contentPosition?: 'top' | 'middle' | 'bottom';
-    borderWidthPx?: number;
+    borderWidthPx?: ResponsiveNumber;
     borderStyle?: 'solid' | 'double' | 'dashed' | 'dotted';
     borderColor?: string;
     borderRadius?: 'none' | 'sm' | 'md' | 'xl' | '2xl';
-    borderRadiusPx?: number;
+    borderRadiusPx?: ResponsiveNumber;
     overflow?: 'visible' | 'hidden';
     zIndex?: number;
     contentWidth?: ResponsiveNumber;
@@ -289,7 +302,7 @@ interface ButtonProps$1 {
     targetBlank?: boolean;
     align?: 'left' | 'center' | 'right' | 'full';
     variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
-    size?: 'default' | 'sm' | 'lg' | 'xl';
+    size?: ResponsiveSelectValue<'default' | 'sm' | 'lg' | 'xl'>;
     customColor?: string;
     textColor?: string;
     paddingY?: 'none' | 'sm' | 'md' | 'lg';
@@ -297,13 +310,13 @@ interface ButtonProps$1 {
     typography?: TypographyStyle;
     /** 'none' = no border. */
     borderStyle?: 'none' | 'solid' | 'dashed' | 'dotted' | 'double';
-    borderWidthPx?: number;
+    borderWidthPx?: ResponsiveNumber;
     borderColor?: string;
-    borderRadiusPx?: number;
+    borderRadiusPx?: ResponsiveNumber;
     /** Button inner horizontal padding; 0 = follow size preset. */
-    paddingXPx?: number;
+    paddingXPx?: ResponsiveNumber;
     /** Button inner vertical padding; 0 = follow size preset. */
-    paddingYPx?: number;
+    paddingYPx?: ResponsiveNumber;
 }
 type ButtonBlockProps = ButtonProps$1;
 interface BadgeProps {
@@ -316,21 +329,21 @@ interface BadgeProps {
     variant?: 'default' | 'secondary' | 'muted' | 'outline' | 'destructive' | 'custom';
     customColor?: string;
     textColor?: string;
-    size?: 'sm' | 'default' | 'lg';
+    size?: ResponsiveSelectValue<'sm' | 'default' | 'lg'>;
     /** Small indicator dot rendered before the text. */
     dot?: 'none' | 'solid' | 'pulse';
     /** Elementor-style typography overrides for the badge text. */
     typography?: TypographyStyle;
     /** 'none' = no border. */
     borderStyle?: 'none' | 'solid' | 'dashed' | 'dotted' | 'double';
-    borderWidthPx?: number;
+    borderWidthPx?: ResponsiveNumber;
     borderColor?: string;
     /** Corner radius in px; 0 = pill (fully rounded). */
-    borderRadiusPx?: number;
+    borderRadiusPx?: ResponsiveNumber;
     /** Badge inner horizontal padding; 0 = follow size preset. */
-    paddingXPx?: number;
+    paddingXPx?: ResponsiveNumber;
     /** Badge inner vertical padding; 0 = follow size preset. */
-    paddingYPx?: number;
+    paddingYPx?: ResponsiveNumber;
     align?: 'left' | 'center' | 'right';
     paddingY?: 'none' | 'sm' | 'md' | 'lg';
 }
@@ -340,11 +353,11 @@ interface IconProps {
     href?: string;
     targetBlank?: 'same' | 'blank';
     iconColor?: string;
-    sizePx?: number;
+    sizePx?: ResponsiveNumber;
     strokeWidth?: number;
     backgroundColor?: string;
-    paddingPx?: number;
-    borderRadiusPx?: number;
+    paddingPx?: ResponsiveNumber;
+    borderRadiusPx?: ResponsiveNumber;
     shadow?: 'none' | 'sm' | 'md' | 'lg';
     align?: 'left' | 'center' | 'right';
     maxWidth?: 'full' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl';
@@ -365,14 +378,14 @@ interface ImageProps {
     alt?: string;
     caption?: string;
     resolution?: 'auto' | '256' | '512' | '1024' | '2048';
-    width?: number;
-    height?: number;
+    width?: ResponsiveNumber;
+    height?: ResponsiveNumber;
     align?: 'left' | 'center' | 'right';
     opacity?: number;
     borderWidth?: 'none' | 'thin' | 'medium' | 'thick';
     borderStyle?: 'solid' | 'dashed' | 'dotted';
     borderColor?: string;
-    borderRadius?: number;
+    borderRadius?: ResponsiveNumber;
 }
 interface AccordionItem$1 {
     title: string;
@@ -918,4 +931,4 @@ declare function createTypographyField(options?: {
     responsiveSize?: boolean;
 }): CustomField<TypographyStyle | undefined>;
 
-export { Accordion$1 as Accordion, type AccordionItem$1 as AccordionItem, type AccordionProps, BREAKPOINTS, Badge, type BadgeProps, Button$1 as Button, ButtonBlock, type ButtonBlockProps, type ButtonProps$1 as ButtonProps, Carousel$1 as Carousel, Carousel1, Carousel2, type CarouselApi, CarouselBlock, type CarouselBlockProps, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselProps$1 as CarouselProps, type CarouselSlideItem, type ColorPickerFieldOptions, Columns, type ColumnsProps, Container, type ContainerProps, DEFAULT_PRESETS, Divider, type DividerProps, type DividerStyle, FONT_SIZE_CLASSES, type FontSizeValue, GoogleMaps, type GoogleMapsProps, Heading, type HeadingProps, ICON_OPTIONS, Icon, type IconPickerOption, type IconProps, Image, type ImageProps, type ImageUploadFieldOptions, List, type ListListItem, type ListProps, type ParsedMapsLocation, type PuckComponentProps, type ResolvedResponsiveNumber, type ResolvedResponsiveSelect, type ResponsiveCssDeclaration, type ResponsiveDevice, type ResponsiveNumber, type ResponsiveSelectFieldOptions, type ResponsiveSelectValue, type ResponsiveSliderFieldOptions, RichText, type RichTextProps, type SliderFieldOptions, Spacer, type SpacerProps, TEXT_COLOR_PRESETS, Tabs, type TabsProps, type TabsTab, Text, type TypographyStyle, Accordion as UIAccordion, AccordionContent as UIAccordionContent, AccordionItem as UIAccordionItem, AccordionTrigger as UIAccordionTrigger, Button as UIButton, type ButtonProps as UIButtonProps, Carousel as UICarousel, Slider as UISlider, Video, type VideoProps, buildResponsiveBlockCss, buildResponsivePropertyCss, buttonVariants, clampCssNumber, createColorPickerField, createIconPickerField, createImageUploadField, createMapsLocationField, createResponsiveSelectField, createResponsiveSliderField, createSliderField, createTypographyField, initialPuckData, isResponsiveObject, isResponsiveSelectObject, isTypographyEmpty, mapEmbedQuery, parseMapsLocation, puckConfig, readResponsiveNumber, readResponsiveSelect, resetResponsiveDevice, resolveIconOption, responsiveGridColsClass, setResponsiveDevice, setResponsiveSelectDevice, toInstanceClass, typographyClassNames, typographyFontSizeClass };
+export { Accordion$1 as Accordion, type AccordionItem$1 as AccordionItem, type AccordionProps, BREAKPOINTS, Badge, type BadgeProps, Button$1 as Button, ButtonBlock, type ButtonBlockProps, type ButtonProps$1 as ButtonProps, Carousel$1 as Carousel, Carousel1, Carousel2, type CarouselApi, CarouselBlock, type CarouselBlockProps, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselProps$1 as CarouselProps, type CarouselSlideItem, type ColorPickerFieldOptions, Columns, type ColumnsProps, Container, type ContainerProps, DEFAULT_PRESETS, Divider, type DividerProps, type DividerStyle, FONT_SIZE_CLASSES, type FontSizeValue, GoogleMaps, type GoogleMapsProps, Heading, type HeadingProps, ICON_OPTIONS, Icon, type IconPickerOption, type IconProps, Image, type ImageProps, type ImageUploadFieldOptions, List, type ListListItem, type ListProps, type ParsedMapsLocation, type PuckComponentProps, type ResolvedResponsiveNumber, type ResolvedResponsiveSelect, type ResponsiveCssDeclaration, type ResponsiveDevice, type ResponsiveNumber, type ResponsiveOptionalCssDeclaration, type ResponsiveSelectFieldOptions, type ResponsiveSelectValue, type ResponsiveSliderFieldOptions, RichText, type RichTextProps, type SliderFieldOptions, Spacer, type SpacerProps, TEXT_COLOR_PRESETS, Tabs, type TabsProps, type TabsTab, Text, type TypographyStyle, Accordion as UIAccordion, AccordionContent as UIAccordionContent, AccordionItem as UIAccordionItem, AccordionTrigger as UIAccordionTrigger, Button as UIButton, type ButtonProps as UIButtonProps, Carousel as UICarousel, Slider as UISlider, Video, type VideoProps, buildResponsiveBlockCss, buildResponsiveOptionalBlockCss, buildResponsivePropertyCss, buttonVariants, clampCssNumber, createColorPickerField, createIconPickerField, createImageUploadField, createMapsLocationField, createResponsiveSelectField, createResponsiveSliderField, createSliderField, createTypographyField, initialPuckData, isResponsiveObject, isResponsiveSelectObject, isTypographyEmpty, mapEmbedQuery, parseMapsLocation, puckConfig, readResponsiveNumber, readResponsiveSelect, resetResponsiveDevice, resolveIconOption, responsiveGridColsClass, setResponsiveDevice, setResponsiveSelectDevice, toInstanceClass, typographyClassNames, typographyFontSizeClass };

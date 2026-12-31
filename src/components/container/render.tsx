@@ -84,9 +84,13 @@ export const renderContainer: PuckComponent<ContainerProps> = (props) => {
 
   const isCustomPadding = paddingMode === 'custom'
 
-  // Per-device styles for width / min-height / custom padding / margin
+  // Per-device styles for width / min-height / custom padding / margin / gap / border / radius
   const responsiveStyle = buildContainerResponsiveStyle({
     id,
+    display,
+    gapPx,
+    borderWidthPx,
+    borderRadiusPx,
     minHeightMode,
     contentWidth,
     minHeight,
@@ -149,18 +153,22 @@ export const renderContainer: PuckComponent<ContainerProps> = (props) => {
   // Preset surface style
   const borderPresetClass = BORDER_PRESET_CLASS[background] || ''
 
-  // Custom border overrides preset border via inline style
-  const customBorderStyle: CSSProperties =
-    borderWidthPx > 0
+  // Custom border overrides preset border (border-width moves to CSS when responsive)
+  const customBorderStyle: CSSProperties = responsiveStyle.borderActive
+    ? responsive.borderWidth
       ? {
-          border: `${borderWidthPx}px ${borderStyle} ${borderColor || 'var(--border)'}`,
+          borderStyle,
+          borderColor: borderColor || 'var(--border)',
         }
-      : {}
+      : {
+          border: `${resolved.borderWidthPx}px ${borderStyle} ${borderColor || 'var(--border)'}`,
+        }
+    : {}
 
-  // Custom corner radius (px) wins over preset
+  // Custom corner radius (px) wins over preset (inline fallback when non-responsive)
   const borderRadiusStyle: CSSProperties =
-    borderRadiusPx !== undefined && borderRadiusPx > 0
-      ? { borderRadius: `${borderRadiusPx}px` }
+    !responsive.borderRadius && resolved.borderRadiusPx > 0
+      ? { borderRadius: `${resolved.borderRadiusPx}px` }
       : {}
 
   const radiusClass = RADIUS_CLASS[borderRadius] || 'rounded-none'
@@ -218,9 +226,9 @@ export const renderContainer: PuckComponent<ContainerProps> = (props) => {
   let layoutClass = 'w-full'
   const dropZoneStyle: CSSProperties = {}
 
-  // Custom gap (px) wins over the preset for flex & grid
-  if (gapPx !== undefined && display !== 'block') {
-    dropZoneStyle.gap = `${gapPx}px`
+  // Custom gap (px) wins over the preset for flex & grid (inline fallback when non-responsive)
+  if (gapPx !== undefined && display !== 'block' && !responsive.gap) {
+    dropZoneStyle.gap = `${resolved.gapPx}px`
   }
 
   if (display === 'grid') {
@@ -265,7 +273,7 @@ export const renderContainer: PuckComponent<ContainerProps> = (props) => {
               isCustomPadding ? '' : `${pxClass} ${pyClass}`
             } ${radiusClass} ${shadowClass} ${alignClass} ${
               isMinHeightActive ? 'flex flex-col' : ''
-            } ${classes.padding} ${classes.minHeight} ${RESET_INNER_CLASS} transition-all`}
+            } ${classes.padding} ${classes.minHeight} ${classes.surface} ${RESET_INNER_CLASS} transition-all`}
           >
             {/* Background Image Dark Overlay */}
             {backgroundImage && overlayClass && (
@@ -280,7 +288,7 @@ export const renderContainer: PuckComponent<ContainerProps> = (props) => {
               <DropZone
                 zone="default"
                 disallow={['Hero']}
-                className={layoutClass}
+                className={`${layoutClass} ${classes.gap}`}
                 style={dropZoneStyle}
               />
             </div>
@@ -298,7 +306,7 @@ export const renderContainer: PuckComponent<ContainerProps> = (props) => {
         style={{ ...customStyle, ...paddingStyle, ...customBorderStyle, ...borderRadiusStyle, ...minHeightStyle, ...zIndexStyle, ...marginStyle }}
         className={`w-full relative flex flex-col ${overflowClass} ${borderPresetClass} ${
           isCustomPadding ? 'py-0' : pyClass
-        } ${radiusClass} ${shadowClass} ${visibilityClass} ${classes.padding} ${classes.minHeight} ${classes.margin} transition-all`}
+        } ${radiusClass} ${shadowClass} ${visibilityClass} ${classes.padding} ${classes.minHeight} ${classes.margin} ${classes.surface} transition-all`}
       >
         {/* Background Image Dark Overlay */}
         {backgroundImage && overlayClass && (
@@ -314,7 +322,7 @@ export const renderContainer: PuckComponent<ContainerProps> = (props) => {
           <DropZone
             zone="default"
             disallow={['Hero']}
-            className={layoutClass}
+            className={`${layoutClass} ${classes.gap}`}
             style={dropZoneStyle}
           />
         </div>

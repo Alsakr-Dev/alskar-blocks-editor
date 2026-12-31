@@ -19,7 +19,7 @@ export interface ContainerProps {
     justifyContent?: 'start' | 'center' | 'end' | 'between'
     alignItems?: 'start' | 'center' | 'end' | 'stretch'
     gap?: '0' | '2' | '4' | '6' | '8' | '12'
-    gapPx?: number
+    gapPx?: ResponsiveNumber
     background?: 'transparent' | 'muted' | 'white' | 'slate' | 'gradient-lime' | 'bordered' | 'dashed' | string
     backgroundColor?: string
     backgroundImage?: string
@@ -45,11 +45,11 @@ export interface ContainerProps {
     minHeightMode?: 'none' | 'px' | 'vh'
     minHeight?: ResponsiveNumber
     contentPosition?: 'top' | 'middle' | 'bottom'
-    borderWidthPx?: number
+    borderWidthPx?: ResponsiveNumber
     borderStyle?: 'solid' | 'double' | 'dashed' | 'dotted'
     borderColor?: string
     borderRadius?: 'none' | 'sm' | 'md' | 'xl' | '2xl'
-    borderRadiusPx?: number
+    borderRadiusPx?: ResponsiveNumber
     overflow?: 'visible' | 'hidden'
     zIndex?: number
     contentWidth?: ResponsiveNumber
@@ -154,7 +154,7 @@ export interface ButtonProps {
     targetBlank?: boolean
     align?: 'left' | 'center' | 'right' | 'full'
     variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
-    size?: 'default' | 'sm' | 'lg' | 'xl'
+    size?: ResponsiveSelectValue<'default' | 'sm' | 'lg' | 'xl'>
     customColor?: string
     textColor?: string
     paddingY?: 'none' | 'sm' | 'md' | 'lg'
@@ -162,13 +162,13 @@ export interface ButtonProps {
     typography?: TypographyStyle
     /** 'none' = no border. */
     borderStyle?: 'none' | 'solid' | 'dashed' | 'dotted' | 'double'
-    borderWidthPx?: number
+    borderWidthPx?: ResponsiveNumber
     borderColor?: string
-    borderRadiusPx?: number
+    borderRadiusPx?: ResponsiveNumber
     /** Button inner horizontal padding; 0 = follow size preset. */
-    paddingXPx?: number
+    paddingXPx?: ResponsiveNumber
     /** Button inner vertical padding; 0 = follow size preset. */
-    paddingYPx?: number
+    paddingYPx?: ResponsiveNumber
 }
 
 export type ButtonBlockProps = ButtonProps
@@ -183,21 +183,21 @@ export interface BadgeProps {
     variant?: 'default' | 'secondary' | 'muted' | 'outline' | 'destructive' | 'custom'
     customColor?: string
     textColor?: string
-    size?: 'sm' | 'default' | 'lg'
+    size?: ResponsiveSelectValue<'sm' | 'default' | 'lg'>
     /** Small indicator dot rendered before the text. */
     dot?: 'none' | 'solid' | 'pulse'
     /** Elementor-style typography overrides for the badge text. */
     typography?: TypographyStyle
     /** 'none' = no border. */
     borderStyle?: 'none' | 'solid' | 'dashed' | 'dotted' | 'double'
-    borderWidthPx?: number
+    borderWidthPx?: ResponsiveNumber
     borderColor?: string
     /** Corner radius in px; 0 = pill (fully rounded). */
-    borderRadiusPx?: number
+    borderRadiusPx?: ResponsiveNumber
     /** Badge inner horizontal padding; 0 = follow size preset. */
-    paddingXPx?: number
+    paddingXPx?: ResponsiveNumber
     /** Badge inner vertical padding; 0 = follow size preset. */
-    paddingYPx?: number
+    paddingYPx?: ResponsiveNumber
     align?: 'left' | 'center' | 'right'
     paddingY?: 'none' | 'sm' | 'md' | 'lg'
 }
@@ -208,11 +208,11 @@ export interface IconProps {
     href?: string
     targetBlank?: 'same' | 'blank'
     iconColor?: string
-    sizePx?: number
+    sizePx?: ResponsiveNumber
     strokeWidth?: number
     backgroundColor?: string
-    paddingPx?: number
-    borderRadiusPx?: number
+    paddingPx?: ResponsiveNumber
+    borderRadiusPx?: ResponsiveNumber
     shadow?: 'none' | 'sm' | 'md' | 'lg'
     align?: 'left' | 'center' | 'right'
     maxWidth?: 'full' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl'
@@ -256,8 +256,8 @@ export interface ImageProps {
     alt?: string
     caption?: string
     resolution?: 'auto' | '256' | '512' | '1024' | '2048'
-    width?: number
-    height?: number
+    width?: ResponsiveNumber
+    height?: ResponsiveNumber
     // Posisi horizontal box gambar (persen width < 100). Default 'center'
     // untuk backward compat — blok lama selalu self-center.
     align?: 'left' | 'center' | 'right'
@@ -265,7 +265,7 @@ export interface ImageProps {
     borderWidth?: 'none' | 'thin' | 'medium' | 'thick'
     borderStyle?: 'solid' | 'dashed' | 'dotted'
     borderColor?: string
-    borderRadius?: number
+    borderRadius?: ResponsiveNumber
 }
 
 export interface AccordionItem {

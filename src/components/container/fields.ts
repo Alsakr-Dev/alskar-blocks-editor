@@ -123,12 +123,13 @@ export const containerFields: Fields<ContainerProps> = {
       { label: 'Stretch', value: 'stretch' },
     ],
   },
-  gapPx: createSliderField({
+  gapPx: createResponsiveSliderField({
     label: 'Item Gap',
     min: 0,
     max: 64,
     step: 2,
     unit: 'px',
+    fallback: 0,
   }),
   background: {
     type: 'select',
@@ -194,12 +195,13 @@ export const containerFields: Fields<ContainerProps> = {
     step: 5,
     unit: 'deg',
   }),
-  borderWidthPx: createSliderField({
+  borderWidthPx: createResponsiveSliderField({
     label: 'Border Width',
     min: 0,
     max: 16,
     step: 1,
     unit: 'px',
+    fallback: 0,
     description: '0 = no custom border (use Preset Style borders)',
   }),
   borderStyle: {
@@ -215,12 +217,13 @@ export const containerFields: Fields<ContainerProps> = {
   borderColor: createColorPickerField({
     label: 'Border Color',
   }),
-  borderRadiusPx: createSliderField({
+  borderRadiusPx: createResponsiveSliderField({
     label: 'Corner Radius',
     min: 0,
     max: 64,
     step: 1,
     unit: 'px',
+    fallback: 0,
   }),
   shadow: {
     type: 'select',

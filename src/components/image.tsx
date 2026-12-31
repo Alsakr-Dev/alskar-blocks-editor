@@ -3,6 +3,14 @@ import type { ImageProps } from '../types'
 import { createImageUploadField } from '../fields/image-upload-field'
 import { createColorPickerField, TEXT_COLOR_PRESETS } from '../fields/color-picker-field'
 import { createSliderField } from '../fields/slider-field'
+import { createResponsiveSliderField } from '../fields/responsive-slider-field'
+import {
+  buildResponsiveBlockCss,
+  clampCssNumber,
+  isResponsiveObject,
+  readResponsiveNumber,
+  toInstanceClass,
+} from '../responsive'
 import { cn, sanitizeMediaUrl } from '../utils'
 
 export const Image: ComponentConfig<ImageProps> = {
@@ -54,12 +62,13 @@ export const Image: ComponentConfig<ImageProps> = {
       label: 'Border Color',
       presets: TEXT_COLOR_PRESETS,
     }),
-    borderRadius: createSliderField({
+    borderRadius: createResponsiveSliderField({
       label: 'Corner Radius',
       min: 0,
       max: 64,
       step: 1,
       unit: 'px',
+      fallback: 0,
     }),
     // Advanced
     resolution: {
@@ -73,19 +82,21 @@ export const Image: ComponentConfig<ImageProps> = {
         { label: '2048px', value: '2048' },
       ],
     },
-    width: createSliderField({
+    width: createResponsiveSliderField({
       label: 'Width',
       min: 1,
       max: 100,
       step: 1,
       unit: '%',
+      fallback: 100,
     }),
-    height: createSliderField({
+    height: createResponsiveSliderField({
       label: 'Height',
       min: 0,
       max: 2000,
       step: 5,
       unit: 'px',
+      fallback: 0,
       description: '0 = auto (original aspect ratio)',
     }),
     align: {
@@ -138,6 +149,7 @@ export const Image: ComponentConfig<ImageProps> = {
     borderRadius: 0,
   },
   render: ({
+    id,
     src = '',
     alt = '',
     caption = '',
@@ -196,46 +208,122 @@ export const Image: ComponentConfig<ImageProps> = {
       right: 'ml-auto',
     }
 
+    const widthResolved = readResponsiveNumber(width, 100)
+    const heightResolved = readResponsiveNumber(height, 0)
+    const radiusResolved = readResponsiveNumber(borderRadius, 0)
+
+    const responsiveWidth = isResponsiveObject(width)
+    const responsiveHeight =
+      isResponsiveObject(height) &&
+      Math.max(heightResolved.mobile, heightResolved.tablet, heightResolved.desktop) > 0
+    const responsiveRadius =
+      isResponsiveObject(borderRadius) &&
+      Math.max(radiusResolved.mobile, radiusResolved.tablet, radiusResolved.desktop) > 0
+
+    const baseClass = toInstanceClass(
+      'alskar-img',
+      id,
+      JSON.stringify({ widthResolved, heightResolved, radiusResolved })
+    )
+    const figureClass = `${baseClass}-fig`
+    const imgClass = `${baseClass}-el`
+
+    const imgDeclarations = [
+      ...(responsiveHeight
+        ? [
+            {
+              property: 'height',
+              values: heightResolved,
+              format: (v: number) => {
+                const h = clampCssNumber(v, 0, 2000)
+                return h > 0 ? `${h}px` : 'auto'
+              },
+            },
+            {
+              property: 'object-fit',
+              values: heightResolved,
+              format: (v: number) => (clampCssNumber(v, 0, 2000) > 0 ? 'cover' : 'initial'),
+            },
+          ]
+        : []),
+      ...(responsiveRadius
+        ? [
+            {
+              property: 'border-radius',
+              values: radiusResolved,
+              format: (v: number) => `${clampCssNumber(v, 0, 64)}px`,
+            },
+          ]
+        : []),
+    ]
+
+    const responsiveCss = [
+      responsiveWidth
+        ? buildResponsiveBlockCss(figureClass, [
+            {
+              property: 'width',
+              values: widthResolved,
+              format: (v: number) => `${clampCssNumber(v, 1, 100)}%`,
+            },
+          ])
+        : '',
+      imgDeclarations.length ? buildResponsiveBlockCss(imgClass, imgDeclarations) : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
     const imgStyle: React.CSSProperties = {
       // Resolution caps the rendered size; the browser downscales if the
       // original is larger. Layout width (%) still applies on top of it.
       ...(resolution !== 'auto' ? { maxWidth: `${resolution}px` } : {}),
-      ...(height > 0
-        ? { height: `${height}px`, objectFit: 'cover' as const }
-        : { height: 'auto' }),
+      ...(!responsiveHeight
+        ? heightResolved.desktop > 0
+          ? { height: `${clampCssNumber(heightResolved.desktop, 0, 2000)}px`, objectFit: 'cover' as const }
+          : { height: 'auto' }
+        : {}),
       ...(opacity !== 100 ? { opacity: opacity / 100 } : {}),
-      ...(borderRadius > 0 ? { borderRadius: `${borderRadius}px` } : {}),
+      ...(!responsiveRadius && radiusResolved.desktop > 0
+        ? { borderRadius: `${clampCssNumber(radiusResolved.desktop, 0, 64)}px` }
+        : {}),
       ...(borderColor && hasBorder ? { borderColor } : undefined),
     }
 
     return (
-      <figure
-        className={cn('min-w-0 max-w-full py-2', alignClasses[align] || 'mx-auto')}
-        style={{ width: `${Math.min(Math.max(width, 1), 100)}%` }}
-      >
-        <div className="overflow-hidden">
-          <img
-            src={safeSrc}
-            alt={alt}
-            loading="lazy"
-            className={cn(
-              'block w-full',
-              imgAlignClasses[align] ?? '',
-              hasBorder && (borderWidthClasses[borderWidth] || 'border'),
-              hasBorder && (borderStyleClasses[borderStyle] || 'border-solid'),
-              !borderColor && hasBorder && 'border-border'
-            )}
-            style={imgStyle}
-          />
-        </div>
-        {/* Saat inline editing aktif, `caption` bisa berupa React element di
-            mode editor — guard typeof sebelum .trim(). */}
-        {caption && (typeof caption !== 'string' || caption.trim().length > 0) && (
-          <figcaption className="mx-auto mt-2 w-11/12 max-w-2xl text-center text-xs text-muted-foreground">
-            {caption}
-          </figcaption>
-        )}
-      </figure>
+      <>
+        {responsiveCss && <style>{responsiveCss}</style>}
+        <figure
+          className={cn(
+            'min-w-0 max-w-full py-2',
+            alignClasses[align] || 'mx-auto',
+            responsiveWidth && figureClass
+          )}
+          style={responsiveWidth ? undefined : { width: `${clampCssNumber(widthResolved.desktop, 1, 100)}%` }}
+        >
+          <div className="overflow-hidden">
+            <img
+              src={safeSrc}
+              alt={alt}
+              loading="lazy"
+              className={cn(
+                'block w-full',
+                imgAlignClasses[align] ?? '',
+                hasBorder && (borderWidthClasses[borderWidth] || 'border'),
+                hasBorder && (borderStyleClasses[borderStyle] || 'border-solid'),
+                !borderColor && hasBorder && 'border-border',
+                imgDeclarations.length > 0 && imgClass
+              )}
+              style={imgStyle}
+            />
+          </div>
+          {/* Saat inline editing aktif, `caption` bisa berupa React element di
+              mode editor — guard typeof sebelum .trim(). */}
+          {caption && (typeof caption !== 'string' || caption.trim().length > 0) && (
+            <figcaption className="mx-auto mt-2 w-11/12 max-w-2xl text-center text-xs text-muted-foreground">
+              {caption}
+            </figcaption>
+          )}
+        </figure>
+      </>
     )
   },
 }
